@@ -16,9 +16,24 @@ for f in stt_server.py pilot-qwen4.sh check-qwen4-context.py; do test -r "$src/$
 exec 8>"$voice/cpu-pilot.lock"
 flock -n 8 || { echo 'Stop the foreground pilot with Ctrl+C and wait for Whisper to recover.'; exit 1; }
 [[ ! -e "$unit" && ! -e "$dropin" ]] || { echo "Profile already installed. Inspect systemctl status $svc"; exit 1; }
-[[ $(systemctl show whisper-stt.service -p WorkingDirectory --value) == "$voice" ]]
 [[ -z "$(ss -H -lnt 'sport = :23333')" ]] || { echo 'Port 23333 already in use'; exit 1; }
 sudo -v
+# A terminated foreground pilot can leave its /run override or a stale systemd view.
+pilot_override=/run/systemd/system/whisper-stt.service.d/90-englishbot-cpu-pilot.conf
+sudo systemctl daemon-reload
+workdir=$(systemctl show whisper-stt.service -p WorkingDirectory --value)
+if [[ -e "$pilot_override" ]]; then
+  stage=${workdir#"$voice/stt-cpu-pilot."}
+  if [[ "$stage" == "$workdir" || ! "$stage" =~ ^[[:alnum:]]{8}$ ]] ||
+     ! printf '%s\n' '[Service]' "WorkingDirectory=$workdir" 'Environment=WHISPER_DEVICE=cpu' 'Environment=CUDA_VISIBLE_DEVICES=-1' | cmp -s - "$pilot_override"; then
+    echo "Unexpected Whisper pilot override: $pilot_override (WorkingDirectory=$workdir). Inspect systemctl cat whisper-stt.service." >&2
+    exit 1
+  fi
+  echo "Found a leftover CPU pilot at $workdir; replacing its override with the permanent CPU profile."
+elif [[ "$workdir" != "$voice" ]]; then
+  echo "Unexpected Whisper WorkingDirectory=$workdir; inspect systemctl cat whisper-stt.service." >&2
+  exit 1
+fi
 mkdir -p "$profile"
 for f in stt_server.py pilot-qwen4.sh check-qwen4-context.py; do install -m 644 "$src/$f" "$profile/$f"; done
 cat >"$profile/qwen.service" <<UNIT
@@ -59,6 +74,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 sudo install -D -m 644 "$profile/whisper.conf" "$dropin"
 sudo install -m 644 "$profile/qwen.service" "$unit"
+if [[ -e "$pilot_override" ]]; then sudo rm -- "$pilot_override"; fi
 sudo systemctl daemon-reload
 sudo systemctl restart whisper-stt.service
 curl --noproxy '*' -fsS --retry 90 --retry-connrefused --retry-delay 2 --max-time 3 http://127.0.0.1:23334/health |
