@@ -1,0 +1,87 @@
+"""WebSocket adapter for the Englishbot push-to-talk protocol."""
+import asyncio
+import base64
+import binascii
+import logging
+from contextlib import asynccontextmanager
+
+import numpy as np
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from faster_whisper import WhisperModel
+
+RATE = 16000
+MAX_BYTES = 32 * 1024 * 1024
+log = logging.getLogger("uvicorn.error")
+
+
+def decode(model, audio, language, vad=True):
+    samples = np.frombuffer(audio, dtype="<i2").astype(np.float32) / 32768
+    segments, _ = model.transcribe(samples, language=language, beam_size=5, vad_filter=vad)
+    return " ".join(s.text.strip() for s in segments if s.text.strip())
+
+
+@asynccontextmanager
+async def lifespan(app):
+    # With CUDA_VISIBLE_DEVICES set to one UUID, device 0 is that physical GPU.
+    model = WhisperModel("large-v3-turbo", device="cuda", device_index=0, compute_type="float16")
+    decode(model, bytes(2 * RATE), "en", vad=False)
+    app.state.model = model
+    app.state.lock = asyncio.Lock()
+    yield
+
+
+app = FastAPI(lifespan=lifespan)
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok", "model": "large-v3-turbo"}
+
+
+@app.websocket("/ws")
+async def speech(ws: WebSocket):
+    await ws.accept()
+    audio = bytearray()
+    language = "en"
+    try:
+        while True:
+            msg = await ws.receive_json()
+            if not isinstance(msg, dict):
+                raise ValueError("expected JSON object")
+            kind = msg.get("type")
+            if kind == "config":
+                if msg.get("sample_rate", RATE) != RATE:
+                    raise ValueError("expected 16 kHz PCM mono")
+                language = msg.get("language")
+                if language in ("", "auto"):
+                    language = None
+                await ws.send_json({"type": "ready"})
+            elif kind == "audio":
+                chunk = base64.b64decode(msg["data"], validate=True)
+                if len(audio) + len(chunk) > MAX_BYTES:
+                    raise ValueError("recording too long")
+                audio.extend(chunk)
+            elif kind == "eou":
+                if len(audio) % 2:
+                    raise ValueError("incomplete PCM sample")
+                text = ""
+                if audio:
+                    async with app.state.lock:
+                        text = await asyncio.to_thread(decode, app.state.model, audio, language)
+                await ws.send_json({"type": "final", "text": text})
+                await ws.close()
+                return
+            elif kind == "close":
+                await ws.close()
+                return
+            else:
+                raise ValueError("unknown message type")
+    except WebSocketDisconnect:
+        return
+    except (ValueError, TypeError, KeyError, binascii.Error) as exc:
+        await ws.send_json({"type": "error", "message": str(exc)})
+        await ws.close(code=1003)
+    except Exception:
+        log.exception("Whisper request failed")
+        await ws.send_json({"type": "error", "message": "transcription failed"})
+        await ws.close(code=1011)
