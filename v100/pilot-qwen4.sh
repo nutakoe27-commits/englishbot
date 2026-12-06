@@ -1,0 +1,65 @@
+#!/usr/bin/env bash
+# Foreground pilot on the builder's 1cat-vLLM installation. Stop with Ctrl+C.
+set -Eeuo pipefail
+cd "${QWEN_ROOT:-$HOME/1cat-qwen4}"
+gpu=${1:?Pass the UUID of the V100 shared with Whisper and Kokoro}
+model=models/Qwen4-35B-A3B-NVFP4
+test -r "$model/config.json"
+test -x .venv-fast/bin/vllm
+[[ "$gpu" == GPU-* && $(nvidia-smi -i "$gpu" --query-gpu=uuid --format=csv,noheader) == "$gpu" ]]
+exec 9>serve32.lock
+flock -n 9 || { echo 'Another builder/pilot run holds serve32.lock'; exit 1; }
+if [[ -n "$(ss -H -lnt 'sport = :23333')" ]]; then echo 'Port 23333 already in use'; exit 1; fi
+
+# The original benchmark required an empty card. Permit the two voice daemons.
+stt=$(systemctl show whisper-stt.service -p MainPID --value)
+tts=$(systemctl show kokoro-tts.service -p MainPID --value)
+processes=$(nvidia-smi -i "$gpu" --query-compute-apps=pid --format=csv,noheader,nounits)
+for pid in $processes; do
+  if [[ "$pid" != "$stt" && "$pid" != "$tts" ]]; then echo "Other GPU process: $pid"; exit 1; fi
+done
+action=$(nvidia-smi -i "$gpu" --query-gpu=gpu_recovery_action --format=csv,noheader)
+[[ "$action" == None ]] || { echo "GPU recovery action: $action"; exit 1; }
+check_temperature() {
+  local temp
+  temp=$(timeout 5 nvidia-smi -i "$gpu" --query-gpu=temperature.gpu --format=csv,noheader,nounits) || return 1
+  [[ "$temp" =~ ^[0-9]+$ ]] && ((temp < 79))
+}
+check_temperature || { echo 'Check GPU temperature/telemetry'; exit 1; }
+
+mkdir -p runs
+run=$(mktemp -d "$PWD/runs/englishbot-8x32k-XXXXXXXX")
+echo "Server log: $run/server.log"
+export CUDA_VISIBLE_DEVICES="$gpu" CUDA_HOME=/usr/local/cuda-12.8
+export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+export VLLM_QWEN4EXP_PLE_HOST_GIB=24 VLLM_PLE_DISK_OFFLOAD=0
+# Noninteractive Bash launches the child in our process group, so setsid
+# makes the child the leader of a separate group containing the engine workers.
+setsid .venv-fast/bin/vllm serve "$model" \
+  --served-model-name qwen4-35b QuantTrio/Qwen3.5-35B-A3B-AWQ \
+  --tensor-parallel-size 1 --dtype half --attention-backend FLASH_ATTN_V100 --language-model-only \
+  --max-model-len 32768 --max-num-seqs 8 --gpu-memory-utilization 0.74 \
+  --max-num-batched-tokens 4096 --enable-prefix-caching --partial-prefix-cache \
+  --block-size 2048 --mamba-block-size 2048 --disable-custom-all-reduce \
+  --kernel-config '{"ple_disk_cascade":false}' \
+  --speculative-config '{"method":"mtp","num_speculative_tokens":4}' \
+  --host 127.0.0.1 --port 23333 >"$run/server.log" 2>&1 9>&- &
+engine=$!
+stop() {
+  kill -TERM -- "-$engine" 2>/dev/null || return 0
+  for ((i=0;i<20;i++)); do kill -0 -- "-$engine" 2>/dev/null || return 0; sleep 1; done
+  kill -KILL -- "-$engine" 2>/dev/null || true
+}
+trap stop EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM HUP
+ready=0
+while kill -0 "$engine" 2>/dev/null; do
+  check_temperature || { echo 'Stopping pilot: GPU temperature or telemetry'; exit 1; }
+  if ((ready==0)) && curl --noproxy '*' -fs --max-time 2 http://127.0.0.1:23333/health >/dev/null; then
+    echo 'READY on 127.0.0.1:23333'; ready=1
+  fi
+  sleep 2
+done
+tail -n 40 "$run/server.log"
+wait "$engine"
