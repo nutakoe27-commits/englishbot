@@ -38,7 +38,7 @@ export VLLM_QWEN4EXP_PLE_HOST_GIB=24 VLLM_PLE_DISK_OFFLOAD=0
 setsid .venv-fast/bin/vllm serve "$model" \
   --served-model-name qwen4-35b QuantTrio/Qwen3.5-35B-A3B-AWQ \
   --tensor-parallel-size 1 --dtype half --attention-backend FLASH_ATTN_V100 --language-model-only \
-  --max-model-len 32768 --max-num-seqs 8 --gpu-memory-utilization 0.74 \
+  --max-model-len 32768 --max-num-seqs 8 --gpu-memory-utilization "${QWEN_GPU_MEMORY_UTILIZATION:-0.74}" \
   --max-num-batched-tokens 4096 --enable-prefix-caching --partial-prefix-cache \
   --block-size 2048 --mamba-block-size 2048 --disable-custom-all-reduce \
   --kernel-config '{"ple_disk_cascade":false}' \

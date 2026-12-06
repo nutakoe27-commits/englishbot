@@ -3,6 +3,7 @@ import asyncio
 import base64
 import binascii
 import logging
+import os
 from contextlib import asynccontextmanager
 
 import numpy as np
@@ -23,7 +24,11 @@ def decode(model, audio, language, vad=True):
 @asynccontextmanager
 async def lifespan(app):
     # With CUDA_VISIBLE_DEVICES set to one UUID, device 0 is that physical GPU.
-    model = WhisperModel("large-v3-turbo", device="cuda", device_index=0, compute_type="float16")
+    device = os.getenv("WHISPER_DEVICE", "cuda")
+    compute_type = {"cpu": "int8", "cuda": "float16"}[device]
+    model = WhisperModel("large-v3-turbo", device=device, device_index=0, compute_type=compute_type)
+    app.state.device = device
+    app.state.compute_type = compute_type
     decode(model, bytes(2 * RATE), "en", vad=False)
     app.state.model = model
     app.state.lock = asyncio.Lock()
@@ -35,7 +40,7 @@ app = FastAPI(lifespan=lifespan)
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "model": "large-v3-turbo"}
+    return {"status": "ok", "model": "large-v3-turbo", "device": app.state.device, "compute_type": app.state.compute_type}
 
 
 @app.websocket("/ws")
