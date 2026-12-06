@@ -5,6 +5,8 @@ cd "${QWEN_ROOT:-$HOME/1cat-qwen4}"
 gpu=${1:?Pass the UUID of the V100 shared with Whisper and Kokoro}
 slots=${QWEN_MAX_NUM_SEQS:-8}
 [[ "$slots" =~ ^[1-8]$ ]] || { echo 'QWEN_MAX_NUM_SEQS must be 1 through 8' >&2; exit 2; }
+context=${QWEN_MAX_MODEL_LEN:-32768}
+[[ "$context" == 24576 || "$context" == 32768 ]] || { echo 'Supported contexts: 24576, 32768' >&2; exit 2; }
 model=models/Qwen4-35B-A3B-NVFP4
 test -r "$model/config.json"
 test -x .venv-fast/bin/vllm
@@ -23,8 +25,8 @@ done
 action=$(nvidia-smi -i "$gpu" --query-gpu=gpu_recovery_action --format=csv,noheader)
 [[ "$action" == None ]] || { echo "GPU recovery action: $action"; exit 1; }
 mkdir -p runs
-run=$(mktemp -d "$PWD/runs/englishbot-${slots}x32k-XXXXXXXX")
-echo "Pilot: $slots concurrent requests, 32768 tokens per request"
+run=$(mktemp -d "$PWD/runs/englishbot-${slots}x$((context / 1024))k-XXXXXXXX")
+echo "Pilot: $slots concurrent requests, $context tokens per request"
 echo "Server log: $run/server.log"
 echo "GPU monitor: $run/gpu.log"
 last_temp=unknown
@@ -71,7 +73,7 @@ export VLLM_QWEN4EXP_PLE_HOST_GIB=24 VLLM_PLE_DISK_OFFLOAD=0
 setsid .venv-fast/bin/vllm serve "$model" \
   --served-model-name qwen4-35b QuantTrio/Qwen3.5-35B-A3B-AWQ \
   --tensor-parallel-size 1 --dtype half --attention-backend FLASH_ATTN_V100 --language-model-only \
-  --max-model-len 32768 --max-num-seqs "$slots" --gpu-memory-utilization "${QWEN_GPU_MEMORY_UTILIZATION:-0.74}" \
+  --max-model-len "$context" --max-num-seqs "$slots" --gpu-memory-utilization "${QWEN_GPU_MEMORY_UTILIZATION:-0.74}" \
   --max-num-batched-tokens 4096 --enable-prefix-caching --partial-prefix-cache \
   --block-size 2048 --mamba-block-size 2048 --disable-custom-all-reduce \
   --kernel-config '{"ple_disk_cascade":false}' \

@@ -47,14 +47,15 @@ def main():
     parser.add_argument("--clients", type=int, choices=range(1, 9), default=8)
     parser.add_argument("--total-tokens", type=int, default=MODEL_CONTEXT,
                         help="input plus 1024 generated tokens per client (default: 32768)")
+    parser.add_argument("--expected-context", type=int, choices=(24576, 32768), default=MODEL_CONTEXT)
     args = parser.parse_args()
-    if not OUTPUT < args.total_tokens <= MODEL_CONTEXT:
-        parser.error(f"--total-tokens must be between {OUTPUT + 1} and {MODEL_CONTEXT}")
+    if not OUTPUT < args.total_tokens <= args.expected_context:
+        parser.error(f"--total-tokens must be between {OUTPUT + 1} and {args.expected_context}")
     input_tokens = args.total_tokens - OUTPUT
     clients = args.clients
     models = json.loads(read("/v1/models"))["data"]
     row = next(m for m in models if m["id"] == MODEL)
-    if row.get("max_model_len") != MODEL_CONTEXT:
+    if row.get("max_model_len") != args.expected_context:
         raise SystemExit(f"Unexpected model context: {row.get('max_model_len')}")
     page = read("/metrics").decode()
     before = metric(page, "num_preemptions_total")
