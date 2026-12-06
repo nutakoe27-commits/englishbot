@@ -3,11 +3,13 @@
 set -Eeuo pipefail
 qwen=englishbot-qwen4.service
 whisper=whisper-stt.service
+kokoro=kokoro-tts.service
 voice="$HOME/englishbot-voice-one-v100"
 gpu=GPU-469cf5f8-06fd-4ad5-2579-d194314a8d41
 src=$(cd "$(dirname "$0")" && pwd -P)
 qconf=/etc/systemd/system/$qwen.d/95-englishbot-shared-v100.conf
 wconf=/etc/systemd/system/$whisper.d/95-englishbot-shared-v100.conf
+kconf=/etc/systemd/system/$kokoro.d/95-englishbot-shared-v100.conf
 exec 8>"$voice/cpu-pilot.lock"
 flock -n 8 || { echo 'Another GPU configuration operation is running'; exit 1; }
 health() { curl --noproxy '*' -fs --max-time 3 "http://127.0.0.1:$1/health"; }
@@ -22,21 +24,27 @@ wait_health() {
   return 1
 }
 restore() {
-  echo 'Restoring previous Whisper and Qwen settings' >&2
+  local services=("$whisper")
+  if [[ -e "$kconf" ]]; then services+=("$kokoro"); fi
+  echo 'Restoring previous voice and Qwen settings' >&2
   sudo systemctl stop "$qwen" &&
-    sudo rm -f -- "$qconf" "$wconf" &&
+    sudo rm -f -- "$qconf" "$wconf" "$kconf" &&
     sudo systemctl daemon-reload &&
-    sudo systemctl restart "$whisper" &&
+    sudo systemctl restart "${services[@]}" &&
     wait_health "$whisper" 23334 120 &&
+    wait_health "$kokoro" 23335 120 &&
     sudo systemctl start "$qwen" &&
-    wait_health "$qwen" 23333 300
+    wait_health "$qwen" 23333 300 &&
+    echo 'Previous voice and Qwen services are ready'
 }
 if [[ ${1:-} == rollback ]]; then
-  [[ -e "$qconf" || -e "$wconf" ]] || { echo 'No shared-GPU override installed'; exit 0; }
+  [[ -e "$qconf" || -e "$wconf" || -e "$kconf" ]] || { echo 'No shared-GPU override installed'; exit 0; }
   restore
   exit
 fi
-[[ $# == 0 && ! -e "$qconf" && ! -e "$wconf" ]] || { echo 'Profile already present or invalid argument; use rollback to restore'; exit 1; }
+cpu_tts=0
+if [[ ${1:-} == cpu-kokoro ]]; then cpu_tts=1; shift; fi
+[[ $# == 0 && ! -e "$qconf" && ! -e "$wconf" && ! -e "$kconf" ]] || { echo 'Profile already present or invalid argument; use rollback to restore'; exit 1; }
 [[ $(nvidia-smi -i "$gpu" --query-gpu=uuid --format=csv,noheader) == "$gpu" ]]
 [[ $(systemctl show "$qwen" -p ExecStart --value) == *"$gpu"* ]]
 test -r "$src/check-qwen4-context.py"
@@ -50,7 +58,7 @@ cleanup() {
   rc=$?
   trap - EXIT
   if ((rc && changed)); then
-    journalctl -u "$qwen" -u "$whisper" -n 18 --no-pager >&2 || true
+    journalctl -u "$qwen" -u "$whisper" -u "$kokoro" -n 18 --no-pager >&2 || true
     if ! restore; then echo "Rollback incomplete. Inspect $qwen and $whisper." >&2; fi
   fi
   rm -rf -- "$tmp"
@@ -64,7 +72,15 @@ printf '[Service]\nEnvironment=WHISPER_DEVICE=cuda CUDA_VISIBLE_DEVICES=%s WHISP
 changed=1
 sudo systemctl stop "$qwen"
 sudo install -D -m 644 "$tmp/whisper" "$wconf"
+if ((cpu_tts)); then
+  printf '[Service]\nEnvironment=KOKORO_DEVICE=cpu CUDA_VISIBLE_DEVICES=-1 OMP_NUM_THREADS=4 MKL_NUM_THREADS=4\n' >"$tmp/kokoro"
+  sudo install -D -m 644 "$tmp/kokoro" "$kconf"
+fi
 sudo systemctl daemon-reload
+if ((cpu_tts)); then
+  sudo systemctl restart "$kokoro"
+  wait_health "$kokoro" 23335 120 | python3 -c 'import json,sys; h=json.load(sys.stdin); print(h); sys.exit((h.get("status"),h.get("device")) != ("ok","cpu"))'
+fi
 sudo systemctl restart "$whisper"
 wait_health "$whisper" 23334 120 | python3 -c 'import json,sys; h=json.load(sys.stdin); print(h); sys.exit((h.get("device"),h.get("model"),h.get("beam_size"),h.get("compute_type")) != ("cuda","large-v3-turbo",1,"float16"))'
 speech_pid=$(systemctl show "$whisper" -p MainPID --value)
@@ -79,5 +95,35 @@ sudo systemctl daemon-reload
 sudo systemctl start "$qwen"
 wait_health "$qwen" 23333 300 >/dev/null
 python3 "$src/check-qwen4-context.py" --clients 2 --total-tokens 24576 --expected-context 24576
-health 23334 && health 23335
+health 23334
+health 23335
+if ((cpu_tts)); then
+  "$voice/kokoro-venv/bin/python" - <<'PYTHON'
+import asyncio
+import json
+from time import monotonic
+import websockets
+
+async def check_speech():
+    started = monotonic()
+    async with websockets.connect("ws://127.0.0.1:23335/ws") as ws:
+        if json.loads(await ws.recv()).get("type") != "ready":
+            raise RuntimeError("Kokoro did not send ready")
+        await ws.send(json.dumps({"type": "text", "text": "Today we are learning English together."}))
+        heard = False
+        while True:
+            msg = json.loads(await ws.recv())
+            if msg["type"] == "audio" and msg.get("data") and not heard:
+                heard = True
+                print(f"Kokoro CPU first audio: {monotonic() - started:.2f} s")
+            elif msg["type"] == "error":
+                raise RuntimeError(msg.get("message"))
+            elif msg["type"] == "done":
+                if not heard:
+                    raise RuntimeError("Kokoro returned empty audio")
+                return
+
+asyncio.run(asyncio.wait_for(check_speech(), timeout=45))
+PYTHON
+fi
 echo 'Verified: Qwen 2 x 24576, Whisper large-v3-turbo on the shared V100'
