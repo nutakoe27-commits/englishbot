@@ -12,8 +12,8 @@ exec 8>"$HOME/englishbot-voice-one-v100/cpu-pilot.lock"
 flock -n 8 || { echo 'Another GPU profile change is running'; exit 1; }
 case ${1:-} in
   chat)
-    python3 "$src/qwen-chat-template.py" "$root/models/Qwen4-35B-A3B-NVFP4" >/dev/null
-    files=(pilot-qwen4.sh qwen-chat-template.py)
+    "$root/.venv-fast/bin/python" "$src/qwen-chat-template.py" "$root/models/Qwen4-35B-A3B-NVFP4" --live >"$src/qwen4-service-chat.jinja"
+    files=(pilot-qwen4.sh qwen-chat-template.py qwen4-service-chat.jinja)
     service=$qwen
     ;;
   speech)

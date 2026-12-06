@@ -32,8 +32,10 @@ echo "Server log: $run/server.log"
 echo "GPU monitor: $run/gpu.log"
 chat_args=()
 resolver="$script_dir/qwen-chat-template.py"
-if [[ -f "$resolver" ]]; then
-  python3 "$resolver" "$model" >"$run/chat_template.jinja"
+if [[ -s "$script_dir/qwen4-service-chat.jinja" ]]; then
+  chat_args=(--chat-template "$script_dir/qwen4-service-chat.jinja")
+elif [[ -f "$resolver" ]]; then
+  .venv-fast/bin/python "$resolver" "$model" >"$run/chat_template.jinja"
   chat_args=(--chat-template "$run/chat_template.jinja")
 fi
 last_temp=unknown
