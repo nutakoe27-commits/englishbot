@@ -96,6 +96,11 @@ _SENTENCE_END_RE = re.compile(r"[.!?](?:\s|$)|\n")
 _MIN_FIRST_TTS_CHUNK = 30
 # После первого куска можно отдавать каждое предложение даже короткое.
 
+def _next_tts_boundary(text: str, first_chunk_sent: bool) -> int:
+    minimum = 1 if first_chunk_sent else _MIN_FIRST_TTS_CHUNK
+    return next((m.end() for m in _SENTENCE_END_RE.finditer(text) if m.end() >= minimum), 0)
+
+
 # Сколько символов с начала ответа смотрим, чтобы решить — есть ли префикс
 # Correction:. Если в первых N символах его нет → точно нет, можем стримить
 # с самого начала. Иначе — буферим до первого пустого ряда (\n\n).
@@ -817,13 +822,8 @@ async def run_voice_session(websocket: WebSocket, limits_ctx=None) -> None:
                 if head_resolved:
                     # Извлекаем все полные предложения, какие есть в буфере.
                     while True:
-                        m = _SENTENCE_END_RE.search(sentence_buffer)
-                        if not m:
-                            break
-                        cut = m.end()
-                        # Минимальный размер первого куска — чтобы TTS не
-                        # дёргался на «Hi.» (одно слово ≈ 0.3 сек звука).
-                        if not first_chunk_sent and cut < _MIN_FIRST_TTS_CHUNK:
+                        cut = _next_tts_boundary(sentence_buffer, first_chunk_sent)
+                        if not cut:
                             break
                         sentence = sentence_buffer[:cut].strip()
                         sentence_buffer = sentence_buffer[cut:]
