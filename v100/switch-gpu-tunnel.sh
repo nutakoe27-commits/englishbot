@@ -88,7 +88,7 @@ for attempt in range(10):
 for model in ('qwen4-35b', 'QuantTrio/Qwen3.5-35B-A3B-AWQ'):
     if not any(m.get('id') == model and m.get('max_model_len') == 24576 for m in models):
         sys.exit(f"Unexpected model or context: {model}")
-if (stt.get('status'), stt.get('device'), stt.get('compute_type')) != ('ok', 'cpu', 'int8'):
+if stt.get('status') != 'ok' or (stt.get('device'), stt.get('compute_type')) not in {('cpu', 'int8'), ('cuda', 'float16')}:
     sys.exit(f"Unexpected Whisper response: {stt}")
 if (tts.get('status'), tts.get('model')) != ('ok', 'kokoro-82m'):
     sys.exit(f"Unexpected Kokoro response: {tts}")
@@ -100,7 +100,7 @@ chat = Request(f"http://{host}:{port}/v1/chat/completions", data=json.dumps(payl
 with client.open(chat, timeout=60) as response:
     if not (json.load(response)["choices"][0]["message"].get("content") or "").strip():
         sys.exit("Chat endpoint returned no visible text")
-print(f"{host}: Qwen4 24576, Whisper CPU INT8 and Kokoro OK")
+print(f"{host}: Qwen4 24576, Whisper {stt['device']} {stt['compute_type']} and Kokoro OK")
 PY
 python3 "$tmp/check.py" 127.0.0.1 23433
 docker exec englishbot-backend-1 python -V
