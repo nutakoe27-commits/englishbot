@@ -29,26 +29,35 @@ echo "Server log: $run/server.log"
 echo "GPU monitor: $run/gpu.log"
 last_temp=unknown
 check_temperature() {
-  local reading rc reason
-  if reading=$(timeout 5 nvidia-smi -i "$gpu" --query-gpu=temperature.gpu --format=csv,noheader,nounits 2>&1); then
-    if [[ "$reading" =~ ^[0-9]+$ ]]; then
-      printf '%s temperature=%s C\n' "$(date -Is)" "$reading" >>"$run/gpu.log"
-      if ((10#$reading < 79)); then
-        last_temp=$reading
-        return 0
+  local reading rc reason deadline
+  for deadline in 5 10; do
+    if reading=$(timeout -k 1 "$deadline" nvidia-smi -i "$gpu" --query-gpu=temperature.gpu --format=csv,noheader,nounits 2>&1); then
+      if [[ "$reading" =~ ^[0-9]+$ ]]; then
+        printf '%s temperature=%s C\n' "$(date -Is)" "$reading" >>"$run/gpu.log"
+        if ((10#$reading < 79)); then
+          last_temp=$reading
+          return 0
+        fi
+        reason="GPU temperature reached ${reading} C (pilot cutoff: 79 C)"
+      else
+        reason="Invalid GPU temperature reading: ${reading:-<empty>}"
       fi
-      reason="GPU temperature reached ${reading} C (pilot cutoff: 79 C)"
+      break
     else
-      reason="Invalid GPU temperature reading: ${reading:-<empty>}"
+      rc=$?
     fi
-  else
-    rc=$?
-    if ((rc == 124)); then
-      reason="GPU telemetry timed out after 5 s"
-    else
+    if ((rc != 124)); then
       reason="nvidia-smi failed (exit $rc): ${reading:-<no output>}"
+      break
     fi
-  fi
+    reason="GPU telemetry timed out after $deadline s"
+    # Retry a single missed sample only with a recent reading well below cutoff.
+    if [[ $deadline == 5 && $last_temp != unknown ]] && ((10#$last_temp < 70)); then
+      printf '%s %s; last good temperature=%s C; retrying once\n' "$(date -Is)" "$reason" "$last_temp" | tee -a "$run/gpu.log" >&2
+      continue
+    fi
+    break
+  done
   printf '%s Stopping pilot: %s; last good temperature=%s C\n' "$(date -Is)" "$reason" "$last_temp" | tee -a "$run/gpu.log" >&2
   return 1
 }
