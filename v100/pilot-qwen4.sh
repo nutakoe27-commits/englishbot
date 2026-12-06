@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Foreground pilot on the builder's 1cat-vLLM installation. Stop with Ctrl+C.
 set -Eeuo pipefail
+script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 cd "${QWEN_ROOT:-$HOME/1cat-qwen4}"
 gpu=${1:?Pass the UUID of the V100 shared with Whisper and Kokoro}
 slots=${QWEN_MAX_NUM_SEQS:-8}
@@ -29,6 +30,12 @@ run=$(mktemp -d "$PWD/runs/englishbot-${slots}x$((context / 1024))k-XXXXXXXX")
 echo "Pilot: $slots concurrent requests, $context tokens per request"
 echo "Server log: $run/server.log"
 echo "GPU monitor: $run/gpu.log"
+chat_args=()
+resolver="$script_dir/qwen-chat-template.py"
+if [[ -f "$resolver" ]]; then
+  python3 "$resolver" "$model" >"$run/chat_template.jinja"
+  chat_args=(--chat-template "$run/chat_template.jinja")
+fi
 last_temp=unknown
 check_temperature() {
   local reading rc reason deadline
@@ -71,7 +78,7 @@ export VLLM_QWEN4EXP_PLE_HOST_GIB=24 VLLM_PLE_DISK_OFFLOAD=0
 # Noninteractive Bash launches the child in our process group, so setsid
 # makes the child the leader of a separate group containing the engine workers.
 setsid .venv-fast/bin/vllm serve "$model" \
-  --served-model-name qwen4-35b QuantTrio/Qwen3.5-35B-A3B-AWQ \
+  "${chat_args[@]}" --served-model-name qwen4-35b QuantTrio/Qwen3.5-35B-A3B-AWQ \
   --tensor-parallel-size 1 --dtype half --attention-backend FLASH_ATTN_V100 --language-model-only \
   --max-model-len "$context" --max-num-seqs "$slots" --gpu-memory-utilization "${QWEN_GPU_MEMORY_UTILIZATION:-0.74}" \
   --max-num-batched-tokens 4096 --enable-prefix-caching --partial-prefix-cache \

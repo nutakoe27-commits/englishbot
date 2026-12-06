@@ -12,7 +12,7 @@ dropin=/etc/systemd/system/whisper-stt.service.d/91-englishbot-3x24k.conf
 [[ $(id -u) != 0 && "$gpu" =~ ^GPU-[a-fA-F0-9-]+$ ]]
 [[ $(nvidia-smi -i "$gpu" --query-gpu=uuid --format=csv,noheader) == "$gpu" ]]
 [[ -r "$root/models/Qwen4-35B-A3B-NVFP4/config.json" && -x "$root/.venv-fast/bin/vllm" ]]
-for f in stt_server.py pilot-qwen4.sh check-qwen4-context.py; do test -r "$src/$f"; done
+for f in stt_server.py pilot-qwen4.sh qwen-chat-template.py check-qwen4-context.py; do test -r "$src/$f"; done
 exec 8>"$voice/cpu-pilot.lock"
 flock -n 8 || { echo 'Stop the foreground pilot with Ctrl+C and wait for Whisper to recover.'; exit 1; }
 [[ ! -e "$unit" && ! -e "$dropin" ]] || { echo "Profile already installed. Inspect systemctl status $svc"; exit 1; }
@@ -35,7 +35,7 @@ elif [[ "$workdir" != "$voice" ]]; then
   exit 1
 fi
 mkdir -p "$profile"
-for f in stt_server.py pilot-qwen4.sh check-qwen4-context.py; do install -m 644 "$src/$f" "$profile/$f"; done
+for f in stt_server.py pilot-qwen4.sh qwen-chat-template.py check-qwen4-context.py; do install -m 644 "$src/$f" "$profile/$f"; done
 cat >"$profile/qwen.service" <<UNIT
 [Unit]
 Description=Englishbot Qwen4 on one V100 (3 x 24576)

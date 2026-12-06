@@ -12,12 +12,14 @@ from faster_whisper import WhisperModel
 
 RATE = 16000
 MAX_BYTES = 32 * 1024 * 1024
+MODEL_NAME = os.getenv("WHISPER_MODEL", "large-v3-turbo")
+BEAM_SIZE = int(os.getenv("WHISPER_BEAM_SIZE", "5"))
 log = logging.getLogger("uvicorn.error")
 
 
 def decode(model, audio, language, vad=True):
     samples = np.frombuffer(audio, dtype="<i2").astype(np.float32) / 32768
-    segments, _ = model.transcribe(samples, language=language, beam_size=5, vad_filter=vad)
+    segments, _ = model.transcribe(samples, language=language, beam_size=BEAM_SIZE, vad_filter=vad)
     return " ".join(s.text.strip() for s in segments if s.text.strip())
 
 
@@ -26,7 +28,7 @@ async def lifespan(app):
     # With CUDA_VISIBLE_DEVICES set to one UUID, device 0 is that physical GPU.
     device = os.getenv("WHISPER_DEVICE", "cuda")
     compute_type = {"cpu": "int8", "cuda": "float16"}[device]
-    model = WhisperModel("large-v3-turbo", device=device, device_index=0, compute_type=compute_type)
+    model = WhisperModel(MODEL_NAME, device=device, device_index=0, compute_type=compute_type)
     app.state.device = device
     app.state.compute_type = compute_type
     decode(model, bytes(2 * RATE), "en", vad=False)
@@ -40,7 +42,7 @@ app = FastAPI(lifespan=lifespan)
 
 @app.get("/health")
 def health():
-    return {"status": "ok", "model": "large-v3-turbo", "device": app.state.device, "compute_type": app.state.compute_type}
+    return {"status": "ok", "model": MODEL_NAME, "beam_size": BEAM_SIZE, "device": app.state.device, "compute_type": app.state.compute_type}
 
 
 @app.websocket("/ws")
