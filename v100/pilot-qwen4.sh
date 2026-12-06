@@ -20,16 +20,37 @@ for pid in $processes; do
 done
 action=$(nvidia-smi -i "$gpu" --query-gpu=gpu_recovery_action --format=csv,noheader)
 [[ "$action" == None ]] || { echo "GPU recovery action: $action"; exit 1; }
-check_temperature() {
-  local temp
-  temp=$(timeout 5 nvidia-smi -i "$gpu" --query-gpu=temperature.gpu --format=csv,noheader,nounits) || return 1
-  [[ "$temp" =~ ^[0-9]+$ ]] && ((temp < 79))
-}
-check_temperature || { echo 'Check GPU temperature/telemetry'; exit 1; }
-
 mkdir -p runs
 run=$(mktemp -d "$PWD/runs/englishbot-8x32k-XXXXXXXX")
 echo "Server log: $run/server.log"
+echo "GPU monitor: $run/gpu.log"
+last_temp=unknown
+check_temperature() {
+  local reading rc reason
+  if reading=$(timeout 5 nvidia-smi -i "$gpu" --query-gpu=temperature.gpu --format=csv,noheader,nounits 2>&1); then
+    if [[ "$reading" =~ ^[0-9]+$ ]]; then
+      printf '%s temperature=%s C\n' "$(date -Is)" "$reading" >>"$run/gpu.log"
+      if ((10#$reading < 79)); then
+        last_temp=$reading
+        return 0
+      fi
+      reason="GPU temperature reached ${reading} C (pilot cutoff: 79 C)"
+    else
+      reason="Invalid GPU temperature reading: ${reading:-<empty>}"
+    fi
+  else
+    rc=$?
+    if ((rc == 124)); then
+      reason="GPU telemetry timed out after 5 s"
+    else
+      reason="nvidia-smi failed (exit $rc): ${reading:-<no output>}"
+    fi
+  fi
+  printf '%s Stopping pilot: %s; last good temperature=%s C\n' "$(date -Is)" "$reason" "$last_temp" | tee -a "$run/gpu.log" >&2
+  return 1
+}
+check_temperature || exit 1
+
 export CUDA_VISIBLE_DEVICES="$gpu" CUDA_HOME=/usr/local/cuda-12.8
 export HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 export VLLM_QWEN4EXP_PLE_HOST_GIB=24 VLLM_PLE_DISK_OFFLOAD=0
@@ -55,7 +76,7 @@ trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 ready=0
 while kill -0 "$engine" 2>/dev/null; do
-  check_temperature || { echo 'Stopping pilot: GPU temperature or telemetry'; exit 1; }
+  check_temperature || exit 1
   if ((ready==0)) && curl --noproxy '*' -fs --max-time 2 http://127.0.0.1:23333/health >/dev/null; then
     echo 'READY on 127.0.0.1:23333'; ready=1
   fi
