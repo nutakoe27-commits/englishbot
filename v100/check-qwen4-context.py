@@ -1,4 +1,4 @@
-"""Measure simultaneous full-context completions on the local pilot."""
+"""Measure simultaneous fixed-length completions on the local pilot."""
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
@@ -10,7 +10,7 @@ from urllib.request import ProxyHandler, Request, build_opener
 
 BASE = "http://127.0.0.1:23333"
 MODEL = "qwen4-35b"
-INPUT = 31744
+MODEL_CONTEXT = 32768
 OUTPUT = 1024
 
 
@@ -26,10 +26,10 @@ def metric(page, name):
     return sum(map(float, values)) if values else None
 
 
-def complete(index, gate):
-    rng = random.Random(index)
-    # Distinct tokens from the start of every prompt to avoid sharing cached blocks.
-    prompt = [rng.randrange(1000, 10000) for _ in range(INPUT)]
+def complete(index, gate, input_tokens):
+    # Use fresh prefixes so reruns cannot reuse a previous run's prompts.
+    rng = random.Random()
+    prompt = [rng.randrange(1000, 10000) for _ in range(input_tokens)]
     gate.wait(timeout=60)
     start = monotonic()
     data = json.loads(read("/v1/completions", {
@@ -37,7 +37,7 @@ def complete(index, gate):
         "add_special_tokens": False, "temperature": 0,
     }, timeout=1800))
     usage = data["usage"]
-    valid = (usage["prompt_tokens"], usage["completion_tokens"]) == (INPUT, OUTPUT)
+    valid = (usage["prompt_tokens"], usage["completion_tokens"]) == (input_tokens, OUTPUT)
     print(f"client {index+1}: {usage}, {monotonic()-start:.1f} s", flush=True)
     return valid
 
@@ -45,18 +45,24 @@ def complete(index, gate):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--clients", type=int, choices=range(1, 9), default=8)
-    clients = parser.parse_args().clients
+    parser.add_argument("--total-tokens", type=int, default=MODEL_CONTEXT,
+                        help="input plus 1024 generated tokens per client (default: 32768)")
+    args = parser.parse_args()
+    if not OUTPUT < args.total_tokens <= MODEL_CONTEXT:
+        parser.error(f"--total-tokens must be between {OUTPUT + 1} and {MODEL_CONTEXT}")
+    input_tokens = args.total_tokens - OUTPUT
+    clients = args.clients
     models = json.loads(read("/v1/models"))["data"]
     row = next(m for m in models if m["id"] == MODEL)
-    if row.get("max_model_len") != INPUT + OUTPUT:
+    if row.get("max_model_len") != MODEL_CONTEXT:
         raise SystemExit(f"Unexpected model context: {row.get('max_model_len')}")
     page = read("/metrics").decode()
     before = metric(page, "num_preemptions_total")
     peak = 0
-    print(f"{clients} requests, {INPUT} input + {OUTPUT} output tokens each", flush=True)
+    print(f"{clients} requests, {input_tokens} input + {OUTPUT} output tokens each", flush=True)
     gate = Barrier(clients)
     with ThreadPoolExecutor(clients) as pool:
-        futures = [pool.submit(complete, i, gate) for i in range(clients)]
+        futures = [pool.submit(complete, i, gate, input_tokens) for i in range(clients)]
         while not all(f.done() for f in futures):
             try:
                 peak = max(peak, metric(read("/metrics").decode(), "num_requests_running") or 0)
@@ -68,7 +74,7 @@ def main():
     delta = after-before if before is not None and after is not None else None
     print(f"peak running={peak:g}, preemptions={delta}")
     if not valid or peak != clients or delta != 0:
-        raise SystemExit("Full parallel capacity unconfirmed: inspect metrics and server.log.")
+        raise SystemExit("Parallel capacity for this workload unconfirmed: inspect metrics and server.log.")
 
 
 if __name__ == "__main__":
