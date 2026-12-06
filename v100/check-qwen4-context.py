@@ -1,4 +1,5 @@
-"""Measure eight simultaneous full-context completions on the local pilot."""
+"""Measure simultaneous full-context completions on the local pilot."""
+import argparse
 from concurrent.futures import ThreadPoolExecutor
 import json
 import random
@@ -9,7 +10,6 @@ from urllib.request import ProxyHandler, Request, build_opener
 
 BASE = "http://127.0.0.1:23333"
 MODEL = "qwen4-35b"
-CLIENTS = 8
 INPUT = 31744
 OUTPUT = 1024
 
@@ -43,6 +43,9 @@ def complete(index, gate):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--clients", type=int, choices=range(1, 9), default=8)
+    clients = parser.parse_args().clients
     models = json.loads(read("/v1/models"))["data"]
     row = next(m for m in models if m["id"] == MODEL)
     if row.get("max_model_len") != INPUT + OUTPUT:
@@ -50,10 +53,10 @@ def main():
     page = read("/metrics").decode()
     before = metric(page, "num_preemptions_total")
     peak = 0
-    print(f"{CLIENTS} requests, {INPUT} input + {OUTPUT} output tokens each", flush=True)
-    gate = Barrier(CLIENTS)
-    with ThreadPoolExecutor(CLIENTS) as pool:
-        futures = [pool.submit(complete, i, gate) for i in range(CLIENTS)]
+    print(f"{clients} requests, {INPUT} input + {OUTPUT} output tokens each", flush=True)
+    gate = Barrier(clients)
+    with ThreadPoolExecutor(clients) as pool:
+        futures = [pool.submit(complete, i, gate) for i in range(clients)]
         while not all(f.done() for f in futures):
             try:
                 peak = max(peak, metric(read("/metrics").decode(), "num_requests_running") or 0)
@@ -64,7 +67,7 @@ def main():
     after = metric(read("/metrics").decode(), "num_preemptions_total")
     delta = after-before if before is not None and after is not None else None
     print(f"peak running={peak:g}, preemptions={delta}")
-    if not valid or peak != CLIENTS or delta != 0:
+    if not valid or peak != clients or delta != 0:
         raise SystemExit("Full parallel capacity unconfirmed: inspect metrics and server.log.")
 
 
