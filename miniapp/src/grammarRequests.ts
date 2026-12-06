@@ -26,6 +26,7 @@ export class GrammarRequestError extends Error {
 }
 
 const messages: Record<string, string> = {
+  grammar_unavailable: "Грамматика временно недоступна. Вернись позже.",
   generation_timeout: "Генерация заняла слишком много времени. Попробуй ещё раз.",
   llm_unavailable: "Не удалось связаться с преподавателем. Попробуй ещё раз.",
   too_few_exercises: "Не получилось подготовить достаточно заданий. Попробуй ещё раз.",
@@ -51,7 +52,7 @@ export async function grammarRequest<T>(url: string, body: unknown, options: {
       return await response.json() as T;
     } catch (error) {
       if (options.signal?.aborted || (error instanceof Error && error.name === "AbortError")) throw error;
-      const retryable = !(error instanceof GrammarRequestError) || error.status >= 500;
+      const retryable = !(error instanceof GrammarRequestError) || (error.status >= 500 && error.detail !== "grammar_unavailable");
       if (!retryable || attempt + 1 === attempts) {
         if (error instanceof GrammarRequestError) throw error;
         throw new Error("Соединение прервалось. Проверь интернет и попробуй ещё раз.");

@@ -180,6 +180,9 @@ export interface UserDetail extends UserBrief {
   cefr_tested_at?: string | null;
 }
 
+export type TrainingSection = "speaking" | "listening" | "grammar";
+export type TrainingSettings = Record<TrainingSection, boolean>;
+
 export interface MaintenanceSettings {
   enabled: boolean;
   message: string;
@@ -243,6 +246,11 @@ export const api = {
     request<UserDetail>(`/api/admin/users/${id}/reminder`, {
       method: "POST",
       body: JSON.stringify(body),
+    }),
+  training: () => request<TrainingSettings>("/api/admin/settings/training"),
+  setTraining: (section: TrainingSection, unavailable: boolean) =>
+    request<{unavailable: boolean}>(`/api/admin/settings/training/${section}`, {
+      method: "PUT", body: JSON.stringify({unavailable}),
     }),
   maintenance: () =>
     request<MaintenanceSettings>("/api/admin/settings/maintenance"),

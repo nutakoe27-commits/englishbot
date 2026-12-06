@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { SectionNotice, TrainingAvailability, type Section } from "./trainingAvailability";
+import { useContext, useCallback, useEffect, useRef, useState } from 'react';
 import { requestSubscription } from './SubscriptionOffer';
 import { LearningAccessCard } from './LearningAccessCard';
 import { LearningError, type LearningAccess } from './learningApi';
@@ -159,6 +160,15 @@ function LessonRunner({initial,onExit,onDone}: {initial: LearningLesson; onExit:
     onComplete:() => void advance()};
   const finished=lesson.status==='completed';
   const stageResult=lesson.modules?.[moduleKeys[step]];
+  const flags = useContext(TrainingAvailability);
+  const section: Section | undefined = (['grammar','grammar',undefined,'listening','speaking'] as const)[step];
+  const unavailable = !!(section && flags?.[section] && !stageResult?.completed);
+  useEffect(() => {
+    if (unavailable && clock.current.running) {
+      pause();
+      setLesson(previous => ({...previous, status: 'paused'}));
+    }
+  }, [unavailable]);
   return <div className="learn-course">
     <div className="learn-course-bar">
       <button className="learn-link" onClick={onExit}>← Сохранить и выйти</button>
@@ -167,7 +177,7 @@ function LessonRunner({initial,onExit,onDone}: {initial: LearningLesson; onExit:
       <p><strong>{steps[step]}</strong><span>{step+1} / 6</span></p>
     </div>
     {error && <div className="learn-course-notice learn-error" role="alert">{error}</div>}
-    {lesson.status==='paused' ? <section className="learn-panel learn-course-notice"><h2>Урок сохранён</h2><p>Продолжим с этого этапа.</p>
+    {unavailable && section ? <SectionNotice section={section} onExit={onExit} lesson /> : lesson.status==='paused' ? <section className="learn-panel learn-course-notice"><h2>Урок сохранён</h2><p>Продолжим с этого этапа.</p>
       <button className="learn-primary" disabled={busy} onClick={() => void act(async () => {
         const data=await learningPost<LearningLesson>(path+'/start',{request_id:crypto.randomUUID()});
         clock.current={base:data.used_seconds,started:Date.now(),running:true}; update(data);

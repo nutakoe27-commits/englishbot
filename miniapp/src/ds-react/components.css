@@ -2277,3 +2277,6 @@
   color: var(--text-dim);
 }
 .login-v2__email-toggle { margin-top: 18px; }
+
+.dsx-rich-mode:disabled { opacity: .65; cursor: default; }
+.dsx-rich-mode:disabled .dsx-rich-mode__arrow { visibility: hidden; }

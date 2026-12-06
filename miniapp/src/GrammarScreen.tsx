@@ -295,6 +295,9 @@ export function GrammarScreen({ onExit, course }: Props) {
       const res = await fetch(
         `${API_BASE}/api/grammar/topics?init_data=${encodeURIComponent(WebApp.initData || "")}`,
       );
+      if (res.status === 503 && (await res.clone().json().catch(() => ({}))).detail === "grammar_unavailable") {
+        throw new Error("Грамматика временно недоступна. Вернись позже.");
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const data: { levels: Record<string, TopicInfo[]> } = await res.json();
       setTopicLevels(data.levels || {});
@@ -357,6 +360,9 @@ export function GrammarScreen({ onExit, course }: Props) {
         setPaywall(true);
         setPhase("topics");
         return;
+      }
+      if (res.status === 503 && (await res.clone().json().catch(() => ({}))).detail === "grammar_unavailable") {
+        throw new Error("Грамматика временно недоступна. Вернись позже.");
       }
       if (!res.ok) {
         const body = await res.text().catch(() => "");

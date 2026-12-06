@@ -16,6 +16,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 from sqlalchemy import func, or_, select
 from .auth import resolve_user
+from .training_availability import require_available
 from .config import settings
 from .db import Repo, db_session
 from .db.models import Session, User, UserVocabulary
@@ -338,7 +339,7 @@ async def answer(key:str,body:AnswerInput,authorization:Optional[str]=Header(Non
         row.answers={**row.answers,question['id']:result}
         return {'answer':result,'lesson':lesson_data(row)}
 
-@router.post('/lessons/{key}/listening-text')
+@router.post('/lessons/{key}/listening-text', dependencies=[Depends(require_available("listening"))])
 async def listening_text(key:str,body:Input,authorization:Optional[str]=Header(None)):
     async with db_session() as session:
         account=await user(session,authorization,body.init_data)
@@ -403,7 +404,7 @@ async def assess_reply(level,objective,text,history=(),opening='Tell me more.'):
         return {'reply':opening,'feedback':'Ответ сохранён. Сейчас подробная проверка недоступна; продолжим практику.',
                 'score':None,'assessed':False}
 
-@router.post('/lessons/{key}/talk')
+@router.post('/lessons/{key}/talk', dependencies=[Depends(require_available("speaking"))])
 async def talk(key:str,body:TalkInput,authorization:Optional[str]=Header(None)):
     async with db_session() as session:
         account=await user(session,authorization,body.init_data)
@@ -454,7 +455,7 @@ async def audio(script,cache_key):
         log.warning('[learning] audio failed=%s',type(exc).__name__)
         raise HTTPException(503,'learning_audio_unavailable') from None
 
-@router.get('/lessons/{key}/audio')
+@router.get('/lessons/{key}/audio', dependencies=[Depends(require_available("listening"))])
 async def lesson_audio(key:str,init_data:str='',authorization:Optional[str]=Header(None)):
     async with db_session() as session:
         account=await user(session,authorization,init_data)
@@ -482,7 +483,7 @@ async def transcription(upload):
         log.warning('[learning] transcription failed=%s',type(exc).__name__)
         raise HTTPException(503,'learning_voice_unavailable') from None
 
-@router.post('/lessons/{key}/transcribe')
+@router.post('/lessons/{key}/transcribe', dependencies=[Depends(require_available("speaking"))])
 async def lesson_transcribe(key:str,init_data:str='',authorization:Optional[str]=Header(None),file:UploadFile=File(...)):
     async with db_session() as session:
         account=await user(session,authorization,init_data)

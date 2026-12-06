@@ -184,6 +184,39 @@ class LearningTests(unittest.IsolatedAsyncioTestCase):
         await self.post(f'/lessons/{key}/advance',{'step_index':4})
         if finish: return await self.post(f'/lessons/{key}/finish',{'elapsed_sec':90})
 
+    async def test_training_switches_are_independent_and_reversible(self):
+        admin = {'X-Admin-Token': settings.ADMIN_TOKEN}
+        path = '/api/admin/settings/training'
+        public = '/api/training/availability'
+        original = (await self.client.get(public)).json()
+        self.assertEqual(set(original), {'speaking', 'grammar', 'listening'})
+        unauthorized = await self.client.put(path+'/listening', json={'unavailable': True})
+        self.assertEqual(unauthorized.status_code, 401)
+        try:
+            for section in original:
+                await self.client.put(path+'/'+section, headers=admin, json={'unavailable': False})
+            for section in original:
+                response = await self.client.put(path+'/'+section, headers=admin, json={'unavailable': True})
+                self.assertEqual(response.status_code, 200)
+                expected = {name: name == section for name in original}
+                self.assertEqual((await self.client.get(public)).json(), expected)
+                self.assertEqual((await self.client.get(path, headers=admin)).json(), expected)
+                if section == 'speaking':
+                    socket = await self.conversation(None, preflight=True)
+                    self.assertEqual(socket.messages[0]['type'], 'maintenance')
+                    self.assertEqual(socket.prompts, [])
+                else:
+                    for body in ({}, {'learning_lesson_id': 'lesson'}):
+                        response = await self.client.post('/api/'+section+'/generate', headers=self.headers, json=body)
+                        self.assertEqual(response.status_code, 503)
+                        self.assertEqual(response.json()['detail'], section+'_unavailable')
+                await self.client.put(path+'/'+section, headers=admin, json={'unavailable': False})
+            response = await self.client.get('/api/grammar/topics', headers=self.headers)
+            self.assertEqual(response.status_code, 200)
+        finally:
+            for section, value in original.items():
+                await self.client.put(path+'/'+section, headers=admin, json={'unavailable': value})
+
     async def test_setup_preserves_A1_and_preparation_creates_no_session(self):
         data=await self.setup_course()
         self.assertEqual(data['profile']['level'],'A1')

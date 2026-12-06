@@ -30,10 +30,11 @@ from datetime import datetime
 from typing import Optional
 
 import httpx
-from fastapi import APIRouter, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from .training_availability import require_available
 from .config import settings
 from .db import db_session
 from . import presence
@@ -360,7 +361,7 @@ def _tg_id_from_init_data(init_data: str) -> int:
     return _impl(init_data)
 
 
-@router.post("/generate", response_model=_GenerateOut)
+@router.post("/generate", response_model=_GenerateOut, dependencies=[Depends(require_available("listening"))])
 async def generate_podcast(
     body: _GenerateIn, request: Request,
     authorization: Optional[str] = Header(None),
@@ -578,7 +579,7 @@ async def generate_podcast(
             presence.clear(user_id)
 
 
-@router.get("/audio/{audio_id}.wav")
+@router.get("/audio/{audio_id}.wav", dependencies=[Depends(require_available("listening"))])
 async def get_audio(audio_id: str, request: Request) -> Response:
     """Отдаёт WAV из in-memory store. Поддерживает HTTP Range Requests —
     без этого iOS Safari WebView не умеет проигрывать большие (>10 МБ) аудио
@@ -641,7 +642,7 @@ async def get_audio(audio_id: str, request: Request) -> Response:
     )
 
 
-@router.get("/quota")
+@router.get("/quota", dependencies=[Depends(require_available("listening"))])
 async def get_quota(
     init_data: str = "", authorization: Optional[str] = Header(None),
 ) -> dict:

@@ -11,6 +11,7 @@ interface Props {
   title: string;
   subtitle: string;
   eyebrow?: string;
+  disabled?: boolean;
   illustration?: string;   // путь к PNG из /public/illustrations
   tone?: "accent" | "speak" | "warn" | "record";
   onClick: () => void;
@@ -21,6 +22,7 @@ export function RichModeCard({
   title,
   subtitle,
   eyebrow,
+  disabled,
   illustration,
   tone = "accent",
   onClick,
@@ -29,6 +31,7 @@ export function RichModeCard({
     <button
       type="button"
       className={`dsx-rich-mode dsx-rich-mode--${tone}`}
+      disabled={disabled}
       onClick={onClick}
     >
       {illustration && (

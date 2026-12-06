@@ -35,6 +35,7 @@ from .grammar import router as grammar_router
 from .listening import router as listening_router
 from .srs import router as srs_router
 from .tts import router as tts_router
+from . import training_availability as training
 from .learning import router as learning_router, preparation_loop, maintenance_loop
 from .subscription_offers import router as subscription_offer_router, admin_router as subscription_offer_admin_router
 from .auth import resolve_user
@@ -161,6 +162,13 @@ def validate_telegram_init_data(init_data_raw: str, bot_token: str) -> Optional[
 
 
 # ─── Healthcheck ──────────────────────────────────────────────────────────────
+
+
+
+@app.get("/api/training/availability")
+async def training_availability():
+    return await training.unavailable_sections()
+
 
 app.include_router(admin_router)
 app.include_router(auth_router)
@@ -1178,6 +1186,10 @@ async def ws_voice(websocket: WebSocket, init_data: str = "", token: str = ""):
                         )
                         await websocket.close(code=4002, reason="Maintenance mode")
                         return None
+                if await repo.get_kv_bool(training.key("speaking"), False):
+                    await websocket.send_json({"type": "maintenance", "message": "Разговор временно недоступен."})
+                    await websocket.close(code=4002, reason="Speaking temporarily unavailable")
+                    return None
                 # 2. Лимиты: веб (JWT) → по users.id; Mini App → upsert по tg_id
                 if web_uid:
                     user = await repo.get_user_by_id(web_uid)

@@ -10,6 +10,8 @@ import {
   type Metrics,
   type OnlineResponse,
   type RetentionCohort,
+  type TrainingSection,
+  type TrainingSettings,
   type UserBrief,
   type UserDetail,
   type UserSession,
@@ -2564,6 +2566,46 @@ function OrgsPage() {
 }
 
 // ─── Settings ────────────────────────────────────────────────────────────────
+const trainingSections: [TrainingSection, string][] = [
+  ["speaking", "Разговор"], ["listening", "Слушание"], ["grammar", "Грамматика"],
+];
+
+function TrainingSettingsCard() {
+  const [flags, setFlags] = useState<TrainingSettings | null>(null);
+  const [saving, setSaving] = useState<TrainingSection | null>(null);
+  const [error, setError] = useState("");
+  const load = () => {
+    setError("");
+    api.training().then(setFlags).catch(e => setError(String(e)));
+  };
+  useEffect(load, []);
+  const toggle = async (section: TrainingSection, unavailable: boolean) => {
+    setSaving(section);
+    setError("");
+    try {
+      const saved = await api.setTraining(section, unavailable);
+      setFlags(current => current && ({...current, [section]: saved.unavailable}));
+    } catch (e) { setError(String(e)); }
+    finally { setSaving(null); }
+  };
+  return <section style={{...S.card, marginBottom: 16}}>
+    <h3 style={S.h3}>Доступность тренажёров</h3>
+    <p style={S.muted}>Изменения применяются сразу в тренажёрах и на соответствующих этапах уроков.</p>
+    {error && <p role="alert" style={S.erroror}>{error} {!flags && <button onClick={load}>Повторить</button>}</p>}
+    {!flags && !error && <p>Загружаем…</p>}
+    {flags && trainingSections.map(([key, name]) => <label key={key} style={{
+      display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, padding: "10px 0"
+    }}>
+      <strong>{name}</strong>
+      <span style={{display: "flex", gap: 8, alignItems: "center"}}>
+        {saving === key ? "Сохраняем…" : flags[key] ? "Временно недоступно" : "Доступно"}
+        <input type="checkbox" role="switch" aria-label={"Доступ к разделу «" + name + "»"} checked={!flags[key]}
+          disabled={saving !== null} onChange={e => void toggle(key, !e.target.checked)} />
+      </span>
+    </label>)}
+  </section>;
+}
+
 function SettingsPage() {
   const [enabled, setEnabled] = useState(false);
   const [message, setMessage] = useState("");
@@ -2609,6 +2651,7 @@ function SettingsPage() {
   return (
     <div>
       <h2 style={S.h2}>Настройки</h2>
+      <TrainingSettingsCard />
       <form onSubmit={save} style={S.card}>
         <h3 style={S.h3}>Режим технических работ</h3>
         <p style={S.muted}>

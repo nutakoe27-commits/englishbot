@@ -33,6 +33,7 @@ initMyTracker();
 if (typeof window !== "undefined") {
   window.addEventListener("load", () => { void registerServiceWorker(); });
 }
+import { TrainingAvailability, SectionNotice, useTrainingAvailability } from "./trainingAvailability";
 import App from "./App";
 import { BattleScreen } from "./BattleScreen";
 import { ModeSelector, type Mode } from "./ModeSelector";
@@ -513,12 +514,17 @@ function TabShell({
   useBackGuard(subscribeOpen, useCallback(() => setSubscribeOpen(false), []));
   useBackGuard(onboardingManual, useCallback(() => setOnboardingManual(false), []));
 
+  const availability = useTrainingAvailability();
+  const section = mode === "speaking" || mode === "listening" || mode === "grammar" ? mode : null;
+  const unavailable = !!(section && availability?.[section]);
   const protectedMode = mode === "learning" || mode === "speaking" || mode === "listening" || mode === "grammar" || tab === "words";
   useEffect(() => {
-    if (protectedMode && toolAccess === false) { setMode(null); setTab("home"); requestSubscription(); }
-  }, [protectedMode, toolAccess]);
+    if (protectedMode && !unavailable && toolAccess === false) { setMode(null); setTab("home"); requestSubscription(); }
+  }, [protectedMode, toolAccess, unavailable]);
   let body: React.ReactNode;
-  if (protectedMode && toolAccess !== true) {
+  if (section && unavailable) {
+    body = <SectionNotice section={section} onExit={exitMode} />;
+  } else if (protectedMode && toolAccess !== true) {
     body = <p role="status">Проверяем доступ…</p>;
   } else if (mode === "speaking") {
     body = <App onExit={exitMode} />;
@@ -577,7 +583,7 @@ function TabShell({
           {orgToast}
         </div>
       )}
-      <div className="app-shell__body">{body}</div>
+      <div className="app-shell__body"><TrainingAvailability.Provider value={availability}>{body}</TrainingAvailability.Provider></div>
       <BottomNav active={activeForNav as TabKey} onChange={switchTab} />
       {subscribeOpen && (
         <SubscribeScreen

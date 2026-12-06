@@ -4,7 +4,8 @@
 // ds-react, lucide-иконки, Source Serif заголовки.
 
 import WebApp from "@twa-dev/sdk";
-import { useEffect, useState } from "react";
+import { TrainingAvailability } from "./trainingAvailability";
+import { useContext, useEffect, useState } from "react";
 import { ProgressScreen } from "./ProgressScreen";
 import { ModalScreen } from "./ModalScreen";
 import { SubscribeScreen } from "./SubscribeScreen";
@@ -39,6 +40,7 @@ interface MeStats {
 }
 
 export function ModeSelector({ onPick }: Props) {
+  const flags = useContext(TrainingAvailability);
   const [userName, setUserName] = useState<string>("there");
   const [stats, setStats] = useState<MeStats | null>(null);
   const [progressOpen, setProgressOpen] = useState<boolean>(false);
@@ -164,7 +166,8 @@ export function ModeSelector({ onPick }: Props) {
           <RichModeCard
             icon="mic"
             title="Разговор"
-            subtitle="Push-to-talk диалог с AI-тьютором."
+            disabled={flags?.speaking}
+            subtitle={flags?.speaking ? "Временно недоступно" : "Push-to-talk диалог с AI-тьютором."}
             illustration="/illustrations/speaking-cafe.png"
             tone="accent"
             onClick={() => onPick("speaking")}
@@ -172,7 +175,8 @@ export function ModeSelector({ onPick }: Props) {
           <RichModeCard
             icon="headphones"
             title="Слушание"
-            subtitle="Подкаст на твою тему и слова."
+            disabled={flags?.listening}
+            subtitle={flags?.listening ? "Временно недоступно" : "Подкаст на твою тему и слова."}
             illustration="/illustrations/listening-podcast.png"
             tone="speak"
             onClick={() => onPick("listening")}
@@ -180,7 +184,8 @@ export function ModeSelector({ onPick }: Props) {
           <RichModeCard
             icon="book-open"
             title="Грамматика"
-            subtitle="Уроки A1–C1 и разбор твоих ошибок."
+            disabled={flags?.grammar}
+            subtitle={flags?.grammar ? "Временно недоступно" : "Уроки A1–C1 и разбор твоих ошибок."}
             illustration="/illustrations/grammar-notebook.png"
             tone="warn"
             onClick={() => onPick("grammar")}

@@ -117,6 +117,11 @@ export function ListeningScreen({ onExit, course }: Props) {
         return;
       }
       if (!res.ok) {
+        if (res.status === 503 && (await res.clone().json().catch(() => ({}))).detail === "listening_unavailable") {
+          setError("Слушание временно недоступно. Вернись позже.");
+          setPhase("error");
+          return;
+        }
         const body = await res.text().catch(() => "");
         throw new Error(`HTTP ${res.status}${body ? `: ${body.slice(0, 200)}` : ""}`);
       }

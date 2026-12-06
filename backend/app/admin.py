@@ -31,6 +31,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
 from . import broadcast as broadcast_mod
+from . import training_availability as training
 from . import presence
 from .config import settings
 from .db import db_session
@@ -158,6 +159,10 @@ class BlockRequest(BaseModel):
 class ReminderRequest(BaseModel):
     enabled: Optional[bool] = None
     hour_msk: Optional[int] = Field(default=None, ge=0, le=23)
+
+
+class SectionAvailabilityRequest(BaseModel):
+    unavailable: bool
 
 
 class MaintenanceRequest(BaseModel):
@@ -555,6 +560,18 @@ async def update_reminder(user_id: int, req: ReminderRequest) -> UserDetail:
         )
         u2 = await repo.get_user_by_id(user_id)
         return await _user_to_detail(repo, u2)
+
+
+@router.get("/settings/training", dependencies=[Depends(require_admin_token)])
+async def training_settings():
+    return await training.unavailable_sections()
+
+
+@router.put("/settings/training/{section}", dependencies=[Depends(require_admin_token)])
+async def update_training_section(section: training.Section, req: SectionAvailabilityRequest):
+    async with db_session() as session:
+        await Repo(session).set_kv(training.key(section), "1" if req.unavailable else "0")
+    return {"unavailable": req.unavailable}
 
 
 @router.get(

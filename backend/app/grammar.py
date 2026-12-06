@@ -24,11 +24,12 @@ import re
 from typing import Optional
 
 import httpx
-from fastapi import APIRouter, Header, HTTPException, Request, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from . import presence
 from . import learning_modules as course
+from .training_availability import require_available
 from .config import settings
 from .db import db_session
 from . import grammar_sessions
@@ -420,7 +421,7 @@ def _build_prompt(
 # ─── Endpoints ───────────────────────────────────────────────────────────────
 
 
-@router.post("/generate", response_model=_GenerateOut)
+@router.post("/generate", response_model=_GenerateOut, dependencies=[Depends(require_available("grammar"))])
 async def generate_exercises(
     body: _GenerateIn, request: Request,
     authorization: Optional[str] = Header(None),
@@ -510,7 +511,7 @@ async def generate_exercises(
         pass
 
 
-@router.post("/start")
+@router.post("/start", dependencies=[Depends(require_available("grammar"))])
 async def start_practice(body: _HeartbeatIn, authorization: Optional[str] = Header(None)) -> dict:
     return {"session_id": await grammar_sessions.activate(body.session_id, authorization, body.init_data)}
 
@@ -674,7 +675,7 @@ def _build_lesson_exercises_prompt(
     return system, user
 
 
-@router.get("/topics", response_model=_TopicsOut)
+@router.get("/topics", response_model=_TopicsOut, dependencies=[Depends(require_available("grammar"))])
 async def list_topics(
     init_data: str = "", authorization: Optional[str] = Header(None),
 ) -> _TopicsOut:
@@ -744,7 +745,7 @@ async def _resolve_topic_for_user(
     return result
 
 
-@router.post("/lesson", response_model=_LessonOut)
+@router.post("/lesson", response_model=_LessonOut, dependencies=[Depends(require_available("grammar"))])
 async def get_lesson(body: _LessonIn, authorization: Optional[str] = Header(None)) -> _LessonOut:
     """Быстрый endpoint: ТОЛЬКО рукописная теория, без LLM. Юзер начинает
     читать урок мгновенно; упражнения фронт запрашивает параллельно через
@@ -782,7 +783,7 @@ class _LessonExercisesOut(BaseModel):
     session_id: str
 
 
-@router.post("/lesson/exercises", response_model=_LessonExercisesOut)
+@router.post("/lesson/exercises", response_model=_LessonExercisesOut, dependencies=[Depends(require_available("grammar"))])
 async def get_lesson_exercises(
     body: _LessonIn, request: Request,
     authorization: Optional[str] = Header(None),
