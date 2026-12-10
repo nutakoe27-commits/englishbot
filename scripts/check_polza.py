@@ -1,45 +1,91 @@
-"""Run inside the deployed backend. One paid synthetic turn, independent of live routing."""
+"""Probe paid Polza services using synthetic data, independently of live routing."""
 import asyncio
 import subprocess
 from time import monotonic
 
+import httpx
+
+from app.config import settings
 from app.llm_providers import get_llm_provider
 from app.stt_providers import get_stt_provider
 from app.tts_providers import get_tts_provider
 
+PHRASE = "Today we are learning English together."
 
-async def main():
+
+async def probe(label, operation):
     started = monotonic()
-    pcm = bytearray()
-    async for chunk in get_tts_provider(external=True).synthesize("Today we are learning English together."):
-        pcm.extend(chunk)
-    if not pcm:
-        raise RuntimeError("Empty speech")
-    print(f"TTS: {len(pcm)/48000:.2f} seconds of speech in {monotonic()-started:.2f} s", flush=True)
-    audio = subprocess.run(
-        ["ffmpeg", "-v", "error", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "pipe:0",
-         "-f", "s16le", "-ar", "16000", "pipe:1"], input=pcm, capture_output=True, check=True, timeout=10,
-    ).stdout
-    queue = asyncio.Queue()
-    queue.put_nowait({"kind": "audio", "data": audio})
-    queue.put_nowait({"kind": "eou"})
-    started = monotonic()
-    text = ""
-    async for kind, value in get_stt_provider("en", external=True).stream(queue):
-        if kind == "final":
-            text = value
-    if not text:
-        raise RuntimeError("Empty transcript")
-    print(f"STT: {text} ({monotonic()-started:.2f} s)", flush=True)
-    started = monotonic()
+    try:
+        value = await asyncio.wait_for(operation, timeout=90)
+    except httpx.HTTPStatusError as exc:
+        response = exc.response
+        try:
+            payload = response.json()
+        except ValueError:
+            payload = {}
+        error = payload.get("error", payload) if isinstance(payload, dict) else {}
+        if isinstance(error, dict):
+            detail = " ".join(str(error.get(k) or "") for k in ("code", "message")).strip()
+        else:
+            detail = str(error)
+        key = settings.POLZA_API_KEY
+        if key and key.get_secret_value():
+            detail = detail.replace(key.get_secret_value(), "[redacted]")
+        print(f"{label}: HTTP {response.status_code} {detail[:300]}", flush=True)
+    except Exception as exc:
+        print(f"{label}: {type(exc).__name__}", flush=True)
+    else:
+        print(f"{label}: OK ({monotonic()-started:.2f} s)", flush=True)
+        return value
+
+
+async def chat():
     reply = ""
-    async for delta in get_llm_provider(external=True).stream(text, [], "Reply in one short English sentence."):
-        if not reply:
-            print(f"LLM first text: {monotonic()-started:.2f} s", flush=True)
+    async for delta in get_llm_provider(external=True).stream(PHRASE, [], "Reply in one short English sentence."):
         reply += delta
     if not reply.strip():
-        raise RuntimeError("Empty reply")
-    print(reply)
+        raise ValueError("Empty reply")
+    return reply
 
 
-asyncio.run(asyncio.wait_for(main(), timeout=150))
+async def speech(external):
+    audio = bytearray()
+    async for chunk in get_tts_provider(external=external).synthesize(PHRASE):
+        audio.extend(chunk)
+    if not audio:
+        raise ValueError("Empty speech")
+    return audio
+
+
+async def transcribe(audio):
+    pcm = subprocess.run(
+        ["ffmpeg", "-v", "error", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "pipe:0",
+         "-f", "s16le", "-ar", "16000", "pipe:1"], input=audio, capture_output=True, check=True, timeout=10,
+    ).stdout
+    queue = asyncio.Queue()
+    queue.put_nowait({"kind": "audio", "data": pcm})
+    queue.put_nowait({"kind": "eou"})
+    async for kind, value in get_stt_provider("en", external=True).stream(queue):
+        if kind == "final" and value.strip():
+            return value
+    raise ValueError("Empty transcript")
+
+
+async def main():
+    reply = await probe(f"LLM {settings.POLZA_LLM_MODEL}", chat())
+    audio = await probe(f"TTS {settings.POLZA_TTS_MODEL} ({settings.POLZA_TTS_VOICE})", speech(True))
+    sample = audio
+    if not sample and settings.KOKORO_TTS_URL:
+        sample = await probe("Kokoro (test input for STT)", speech(False))
+    text = None
+    if sample:
+        text = await probe(f"STT {settings.POLZA_STT_MODEL}", transcribe(sample))
+        if text:
+            print(f"Transcript: {text}", flush=True)
+    else:
+        print("STT: skipped (no speech sample)", flush=True)
+    return 0 if reply and audio and text else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(asyncio.run(main()))
