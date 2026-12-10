@@ -492,6 +492,37 @@ function OnlinePanel({ onOpenUser }: { onOpenUser: (id: number) => void }) {
 }
 
 // ─── Карточка «Режимы сегодня» + топ listening-категорий ─────────────────────
+function TokenUsageCard() {
+  const [days, setDays] = useState(30);
+  const [usage, setUsage] = useState<Awaited<ReturnType<typeof api.aiTokens>> | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    setUsage(null);
+    setError("");
+    api.aiTokens(days).then(data => { if (active) setUsage(data); })
+      .catch(e => { if (active) setError(String(e)); });
+    return () => { active = false; };
+  }, [days]);
+  return <section style={S.card}>
+    <h3 style={S.h3}>Расход токенов</h3>
+    <select aria-label="Период расхода токенов" value={days} onChange={e => setDays(Number(e.target.value))}>
+      <option value={1}>Сегодня (МСК)</option><option value={7}>7 дней</option><option value={30}>30 дней</option>
+    </select>
+    {error && <p role="alert">{error}</p>}
+    {!usage && !error && <p>Загружаем…</p>}
+    {usage && <table style={{width: "100%", marginTop: 12, textAlign: "left"}}>
+      <thead><tr>{["Провайдер", "Вход", "Выход", "Всего"].map(label => <th key={label}>{label}</th>)}</tr></thead>
+      <tbody>{(["local", "polza"] as const).map(key => {
+        const row = usage[key] ?? {input: 0, output: 0};
+        return <tr key={key}><td>{key === "local" ? "Свой GPU" : "Polza AI"}</td>
+          {[row.input, row.output, row.input + row.output].map((n, i) => <td key={i}>{n.toLocaleString("ru-RU")}</td>)}</tr>;
+      })}</tbody>
+    </table>}
+    <p style={S.muted}>Текстовые запросы, для которых модель сообщила расход. Учёт ведётся с момента обновления.</p>
+  </section>;
+}
+
 function ModesTodayCard({ metrics }: { metrics: Metrics }) {
   const isMobile = useIsMobile();
   const modes = metrics.modes_today ?? {};
@@ -657,6 +688,7 @@ function Dashboard() {
         ))}
       </div>
 
+      <TokenUsageCard />
       <ModesTodayCard metrics={metrics} />
       <ActiveAvgCard metrics={metrics} />
       <AuthStatsCard />
@@ -2620,10 +2652,14 @@ function AISettingsCard() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => { api.ai().then(setConfig).catch(e => setError(String(e))); }, []);
-  const save = async (route: AIRoute, provider: AIProvider) => {
+  const save = async (route: AIRoute | "all", provider: AIProvider) => {
     setBusy(true);
     setError("");
     try {
+      if (route === "all") {
+        setConfig(await api.setAllAI(provider));
+        return;
+      }
       const saved = await api.setAI(route, provider);
       setConfig(current => current && ({...current, routes: {...current.routes, [route]: saved.provider}}));
     } catch (e) { setError(String(e)); }
@@ -2633,6 +2669,15 @@ function AISettingsCard() {
     <h3 style={S.h3}>Провайдеры ИИ</h3>
     {error && <p role="alert">{error}</p>}
     {config && !config.configured && <p>Для подключения Polza добавьте POLZA_API_KEY в окружение backend.</p>}
+    {config && <label style={{display: "flex", justifyContent: "space-between", gap: 8, padding: "12px 0"}}>
+      <strong>Все режимы</strong>
+      <select disabled={busy} value={new Set(Object.values(config.routes)).size === 1
+        ? config.routes.speaking_llm : "mixed"} onChange={e => void save("all", e.target.value as AIProvider)}>
+        <option disabled value="mixed">Смешанный режим</option>
+        <option value="local">Свой GPU</option>
+        <option value="polza" disabled={!config.configured}>Polza AI</option>
+      </select>
+    </label>}
     {config && aiRoutes.map(([route, label]) => <label key={route} style={{
       display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, padding: "8px 0",
     }}>{label}<select value={config.routes[route]} disabled={busy}

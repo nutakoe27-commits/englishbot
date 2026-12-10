@@ -204,6 +204,28 @@ class LearningTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 await self.client.put(target, json={"provider": "local"}, headers=admin)
 
+    async def test_switch_all_ai_and_measure_parallel_requests(self):
+        from pydantic import SecretStr
+        from app import token_usage
+        admin = {"X-Admin-Token": settings.ADMIN_TOKEN}
+        path = "/api/admin/settings/ai"
+        with patch.object(settings, "POLZA_API_KEY", SecretStr("test")):
+            try:
+                result = await self.client.put(path, headers=admin, json={"provider": "polza"})
+                self.assertEqual(result.status_code, 200)
+                routes = (await self.client.get(path, headers=admin)).json()["routes"]
+                self.assertEqual(len(routes), 6)
+                self.assertEqual(set(routes.values()), {"polza"})
+            finally:
+                await self.client.put(path, headers=admin, json={"provider": "local"})
+        path = "/api/admin/metrics/ai-tokens?days=1"
+        before = (await self.client.get(path, headers=admin)).json().get("polza", {})
+        await asyncio.gather(*(token_usage.record(True, {"prompt_tokens": 7, "completion_tokens": 3})
+                               for _ in range(4)))
+        after = (await self.client.get(path, headers=admin)).json()["polza"]
+        self.assertEqual(after["input"] - before.get("input", 0), 28)
+        self.assertEqual(after["output"] - before.get("output", 0), 12)
+
     async def test_training_switches_are_independent_and_reversible(self):
         admin = {'X-Admin-Token': settings.ADMIN_TOKEN}
         path = '/api/admin/settings/training'

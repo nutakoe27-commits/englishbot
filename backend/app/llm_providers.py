@@ -21,7 +21,7 @@ from typing import AsyncIterator, Protocol
 import httpx
 
 from .config import settings
-from . import ai_routes
+from . import ai_routes, token_usage
 
 logger = logging.getLogger(__name__)
 
@@ -145,6 +145,7 @@ class VLLMProvider:
             "temperature": 0.6,
             "max_tokens": 400,
             "stream": True,
+            "stream_options": {"include_usage": True},
             **self.template_options,
         }
         headers = {
@@ -169,37 +170,43 @@ class VLLMProvider:
                     logger.error("vLLM HTTP %s: %s", resp.status_code, body[:500])
                     resp.raise_for_status()
                 line_iter = resp.aiter_lines()
-                while True:
-                    try:
-                        line = await asyncio.wait_for(
-                            line_iter.__anext__(),
-                            timeout=INTER_TOKEN_TIMEOUT_SEC,
-                        )
-                    except StopAsyncIteration:
-                        return
-                    except asyncio.TimeoutError:
-                        logger.error(
-                            "[LLM stream] нет новых токенов за %.0fс — прерываю",
-                            INTER_TOKEN_TIMEOUT_SEC,
-                        )
-                        return
-                    if not line:
-                        continue
-                    if not line.startswith("data:"):
-                        continue
-                    data_str = line[5:].strip()
-                    if data_str == "[DONE]":
-                        return
-                    try:
-                        chunk = json.loads(data_str)
-                    except Exception:
-                        continue
-                    try:
-                        delta = chunk["choices"][0]["delta"].get("content", "")
-                    except (KeyError, IndexError, AttributeError):
-                        delta = ""
-                    if delta:
-                        yield delta
+                usage = None
+                try:
+                    while True:
+                        try:
+                            line = await asyncio.wait_for(
+                                line_iter.__anext__(),
+                                timeout=INTER_TOKEN_TIMEOUT_SEC,
+                            )
+                        except StopAsyncIteration:
+                            return
+                        except asyncio.TimeoutError:
+                            logger.error(
+                                "[LLM stream] нет новых токенов за %.0fс — прерываю",
+                                INTER_TOKEN_TIMEOUT_SEC,
+                            )
+                            return
+                        if not line:
+                            continue
+                        if not line.startswith("data:"):
+                            continue
+                        data_str = line[5:].strip()
+                        if data_str == "[DONE]":
+                            return
+                        try:
+                            chunk = json.loads(data_str)
+                        except Exception:
+                            continue
+                        if isinstance(chunk, dict) and isinstance(chunk.get("usage"), dict):
+                            usage = chunk["usage"]
+                        try:
+                            delta = chunk["choices"][0]["delta"].get("content", "")
+                        except (KeyError, IndexError, AttributeError):
+                            delta = ""
+                        if delta:
+                            yield delta
+                finally:
+                    await token_usage.record(self.external, usage)
 
 
 # ─── Перевод одного слова (для тапа в чате) ─────────────────────────────────

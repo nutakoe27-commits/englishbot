@@ -251,6 +251,12 @@ export const api = {
       body: JSON.stringify(body),
     }),
   ai: () => request<AISettings>("/api/admin/settings/ai"),
+  setAllAI: (provider: AIProvider) => request<AISettings>("/api/admin/settings/ai", {
+    method: "PUT", body: JSON.stringify({provider}),
+  }),
+  aiTokens: (days: number) => request<Partial<Record<AIProvider, {input: number; output: number}>>>(
+    `/api/admin/metrics/ai-tokens?days=${days}`
+  ),
   setAI: (route: AIRoute, provider: AIProvider) =>
     request<{provider: AIProvider}>(`/api/admin/settings/ai/${route}`, {
       method: "PUT", body: JSON.stringify({provider}),

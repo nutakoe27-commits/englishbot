@@ -51,7 +51,7 @@ from fastapi import APIRouter, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from .llm_providers import get_llm_provider
-from . import ai_routes
+from . import ai_routes, token_usage
 from .config import settings
 from .db import db_session
 from .level_test_bank import (
@@ -925,7 +925,9 @@ async def build_report(
                 f"{provider.base_url}/chat/completions", json=payload, headers=headers,
             )
         resp.raise_for_status()
-        content = (resp.json()["choices"][0]["message"].get("content") or "").strip()
+        data = resp.json()
+        await token_usage.record(external, data.get("usage"))
+        content = (data["choices"][0]["message"].get("content") or "").strip()
     except Exception as exc:
         logger.warning("[level-test] разбор не сгенерирован: %r", exc)
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "llm_failed")

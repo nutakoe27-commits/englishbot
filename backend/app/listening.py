@@ -35,7 +35,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from .llm_providers import get_llm_provider
-from . import ai_routes
+from . import ai_routes, token_usage
 from .training_availability import require_available
 from .config import settings
 from .db import db_session
@@ -292,6 +292,7 @@ async def _call_llm_for_script(system_prompt: str, user_prompt: str, max_tokens:
                 status.HTTP_502_BAD_GATEWAY, f"LLM returned {resp.status_code}",
             )
         data = resp.json()
+    await token_usage.record(external, data.get("usage") if isinstance(data, dict) else None)
     try:
         content = data["choices"][0]["message"]["content"] or ""
     except (KeyError, IndexError, TypeError):

@@ -32,7 +32,7 @@ from pydantic import BaseModel, Field
 
 from . import broadcast as broadcast_mod
 from . import training_availability as training
-from . import ai_routes
+from . import ai_routes, token_usage
 from . import presence
 from .config import settings
 from .db import db_session
@@ -572,10 +572,30 @@ async def ai_settings():
     return {"routes": await ai_routes.providers(), "configured": bool(settings.POLZA_API_KEY)}
 
 
-@router.put("/settings/ai/{route}", dependencies=[Depends(require_admin_token)])
-async def set_ai_provider(route: ai_routes.Route, req: AIProviderRequest):
+@router.get("/metrics/ai-tokens", dependencies=[Depends(require_admin_token)])
+async def ai_token_totals(days: int = Query(30, ge=1, le=365)):
+    return await token_usage.totals(days)
+
+
+@router.put("/settings/ai", dependencies=[Depends(require_admin_token)])
+async def set_all_ai_providers(req: AIProviderRequest):
+    check_ai_provider(req)
+    async with db_session() as session:
+        repo = Repo(session)
+        for route in ai_routes.ROUTES:
+            await repo.set_kv("ai_" + route, req.provider)
+    return {"routes": dict.fromkeys(ai_routes.ROUTES, req.provider),
+            "configured": bool(settings.POLZA_API_KEY)}
+
+
+def check_ai_provider(req: AIProviderRequest):
     if req.provider == "polza" and not settings.POLZA_API_KEY:
         raise HTTPException(422, "Добавьте POLZA_API_KEY в настройки backend")
+
+
+@router.put("/settings/ai/{route}", dependencies=[Depends(require_admin_token)])
+async def set_ai_provider(route: ai_routes.Route, req: AIProviderRequest):
+    check_ai_provider(req)
     async with db_session() as session:
         await Repo(session).set_kv("ai_" + route, req.provider)
     return {"provider": req.provider}

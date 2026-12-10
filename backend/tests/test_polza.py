@@ -2,7 +2,7 @@ import asyncio
 import base64
 import json
 import unittest
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import httpx
 from pydantic import SecretStr
@@ -30,9 +30,14 @@ class PolzaContractTests(unittest.IsolatedAsyncioTestCase):
             body = json.loads(request.content)
             self.assertEqual(body["messages"][-1]["content"], "Hello")
             self.assertNotIn("chat_template_kwargs", body)
-            return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"Hello!"}}]}\n\ndata: [DONE]\n')
+            self.assertTrue(body["stream_options"]["include_usage"])
+            usage = '{"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":2}}'
+            return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"Hello!"}}]}\n\n'
+                                  + f'data: {usage}\n\ndata: {usage}\n\ndata: [DONE]\n')
         self.mock_api(handle)
-        self.assertEqual(await get_llm_provider(True).complete("Hello", [], "Tutor"), "Hello!")
+        with patch("app.token_usage.record", new_callable=AsyncMock) as record:
+            self.assertEqual(await get_llm_provider(True).complete("Hello", [], "Tutor"), "Hello!")
+            record.assert_awaited_once_with(True, {"prompt_tokens": 12, "completion_tokens": 2})
 
     async def test_transcription_after_eou(self):
         def handle(request):

@@ -28,7 +28,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
 from .llm_providers import get_llm_provider
-from . import ai_routes
+from . import ai_routes, token_usage
 from . import presence
 from . import learning_modules as course
 from .training_availability import require_available
@@ -165,6 +165,7 @@ async def _call_llm(system_prompt: str, user_prompt: str, max_tokens: int, *, ro
             data = resp.json()
         except ValueError:
             raise HTTPException(502, "llm_invalid_response") from None
+    await token_usage.record(external, data.get("usage") if isinstance(data, dict) else None)
     try:
         content = data["choices"][0]["message"]["content"] or ""
     except (KeyError, IndexError, TypeError):
