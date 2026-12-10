@@ -2,6 +2,7 @@
 import asyncio
 import base64
 import io
+import logging
 import wave
 from textwrap import wrap
 
@@ -89,17 +90,37 @@ async def speech_pcm(response):
     return pcm
 
 
+log = logging.getLogger(__name__)
+ELEVEN_TURBO = "elevenlabs/text-to-speech-turbo-2-5"
+
+
 class PolzaTTS:
     def __init__(self, speed):
         self.speed = speed
+        self.model = settings.POLZA_TTS_MODEL
+        self.voice = settings.POLZA_TTS_VOICE
+
+    async def request_audio(self, client, part):
+        payload = {"model": self.model, "voice": self.voice, "input": part, "speed": self.speed}
+        if self.model == ELEVEN_TURBO:
+            payload.update(language_code="en", response_format="mp3")
+        else:
+            payload["response_format"] = "wav"
+        response = await client.post(settings.POLZA_BASE_URL.rstrip("/") + "/audio/speech",
+                                     headers={"Authorization": f"Bearer {ai_routes.api_key()}"}, json=payload)
+        if response.is_error:
+            log.warning("Polza TTS model=%s status=%s request_id=%s", self.model, response.status_code,
+                        response.headers.get("x-request-id", "-"))
+        return response
 
     async def synthesize(self, text):
         async with httpx.AsyncClient(timeout=120) as client:
             for part in wrap(text, width=3500):
-                payload = {"model": settings.POLZA_TTS_MODEL, "voice": settings.POLZA_TTS_VOICE,
-                           "input": part, "speed": self.speed, "response_format": "wav"}
-                response = await client.post(settings.POLZA_BASE_URL.rstrip("/") + "/audio/speech",
-                                             headers={"Authorization": f"Bearer {ai_routes.api_key()}"}, json=payload)
+                response = await self.request_audio(client, part)
+                if response.status_code in (502, 503, 504) and self.model.startswith("openai/"):
+                    # Only switch on an explicit upstream failure, before yielding this part.
+                    self.model, self.voice = ELEVEN_TURBO, "Rachel"
+                    response = await self.request_audio(client, part)
                 response.raise_for_status()
                 pcm = await speech_pcm(response)
                 for offset in range(0, len(pcm), 8192):

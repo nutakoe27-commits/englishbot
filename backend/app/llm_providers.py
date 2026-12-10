@@ -82,7 +82,11 @@ class VLLMProvider:
 
     @property
     def template_options(self):
-        return {} if self.external else {"chat_template_kwargs": {"enable_thinking": False}}
+        if not self.external:
+            return {"chat_template_kwargs": {"enable_thinking": False}}
+        if self.model_name.lower().startswith("qwen/"):
+            return {"reasoning": {"enabled": False}}
+        return {}
 
     @staticmethod
     def _to_openai(history: list[dict]) -> list[dict]:

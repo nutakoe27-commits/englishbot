@@ -30,6 +30,7 @@ class PolzaContractTests(unittest.IsolatedAsyncioTestCase):
             body = json.loads(request.content)
             self.assertEqual(body["messages"][-1]["content"], "Hello")
             self.assertNotIn("chat_template_kwargs", body)
+            self.assertEqual(body["reasoning"], {"enabled": False})
             self.assertTrue(body["stream_options"]["include_usage"])
             usage = '{"choices":[],"usage":{"prompt_tokens":12,"completion_tokens":2}}'
             return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"Hello!"}}]}\n\n'
@@ -52,6 +53,23 @@ class PolzaContractTests(unittest.IsolatedAsyncioTestCase):
         queue.put_nowait({"kind": "audio", "data": bytes(640)})
         queue.put_nowait({"kind": "eou"})
         self.assertEqual([x async for x in PolzaSTT("en").stream(queue)], [("final", "Hello!"), ("eou", "")])
+
+    async def test_tts_switches_upstream_after_503_without_replaying_chunks(self):
+        calls = []
+        def handle(request):
+            body = json.loads(request.content)
+            calls.append(body)
+            if len(calls) == 1:
+                return httpx.Response(503)
+            self.assertEqual(body["model"], "elevenlabs/text-to-speech-turbo-2-5")
+            self.assertEqual((body["voice"], body["language_code"]), ("Rachel", "en"))
+            return httpx.Response(200, content=wrap_pcm_to_wav(bytes(480)))
+        self.mock_api(handle)
+        pcm = b"".join([x async for x in PolzaTTS(1).synthesize("Test. " * 800)])
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(calls[0]["input"], calls[1]["input"])
+        self.assertNotEqual(calls[1]["input"], calls[2]["input"])
+        self.assertEqual(len(pcm), 960)
 
     async def test_binary_wav_at_other_sample_rate(self):
         def handle(request):

@@ -78,7 +78,17 @@ async def transcribe(pcm, external=True):
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--compare-stt", metavar="FILE", help="Send this recording to local STT and Polza")
+    parser.add_argument("--tts-only", action="store_true", help="One short external synthesis, no LLM or STT")
     args = parser.parse_args()
+    if args.tts_only:
+        provider = get_tts_provider(external=True)
+        async def check_audio():
+            size = sum([len(chunk) async for chunk in provider.synthesize(PHRASE)])
+            if not size:
+                raise ValueError("Empty audio")
+            print(f"{provider.model}, {provider.voice}: {size / 48000:.2f} seconds of audio")
+            return size
+        return 0 if await probe("External TTS", check_audio()) else 1
     if args.compare_stt:
         pcm = decode_pcm(["-i", args.compare_stt, "-t", "60"])
         success = True
