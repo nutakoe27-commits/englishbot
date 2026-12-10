@@ -23,6 +23,7 @@ from fastapi import FastAPI, Header, HTTPException, Request, WebSocket, WebSocke
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
+from . import ai_routes
 from .admin import router as admin_router
 from .auth_routes import router as auth_router
 from .internal_routes import router as internal_router
@@ -439,7 +440,7 @@ async def _get_translation_cached(word: str, context: str) -> list[str]:
     if cached is not None:
         return cached
 
-    llm = get_llm_provider()
+    llm = get_llm_provider(await ai_routes.external("speaking_llm"))
     translations = await translate_word(llm, word=word, context=context)
 
     # FIFO-вытеснение при переполнении (грубая аппроксимация LRU — для
@@ -531,7 +532,7 @@ async def explain_correction_endpoint(
     if cached is not None:
         return {"explanation": cached}
 
-    llm = get_llm_provider()
+    llm = get_llm_provider(await ai_routes.external("speaking_llm"))
     text = await explain_correction(llm, original=original, corrected=corrected)
 
     # FIFO-вытеснение при переполнении (как в translate-кеше).

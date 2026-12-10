@@ -184,6 +184,26 @@ class LearningTests(unittest.IsolatedAsyncioTestCase):
         await self.post(f'/lessons/{key}/advance',{'step_index':4})
         if finish: return await self.post(f'/lessons/{key}/finish',{'elapsed_sec':90})
 
+    async def test_cloud_route_requires_key_and_persists_independently(self):
+        from pydantic import SecretStr
+        admin = {"X-Admin-Token": settings.ADMIN_TOKEN}
+        path = "/api/admin/settings/ai"
+        target = path + "/speaking_llm"
+        with patch.object(settings, "POLZA_API_KEY", None):
+            response = await self.client.put(target, json={"provider": "polza"}, headers=admin)
+            self.assertEqual(response.status_code, 422)
+        with patch.object(settings, "POLZA_API_KEY", SecretStr("synthetic-secret")):
+            try:
+                self.assertNotEqual((await self.client.put(target, json={"provider": "polza"})).status_code, 200)
+                self.assertEqual((await self.client.put(target, json={"provider": "polza"}, headers=admin)).status_code, 200)
+                result = await self.client.get(path, headers=admin)
+                self.assertNotIn("synthetic-secret", result.text)
+                routes = result.json()["routes"]
+                self.assertEqual(routes["speaking_llm"], "polza")
+                self.assertEqual(routes["speaking_tts"], "local")
+            finally:
+                await self.client.put(target, json={"provider": "local"}, headers=admin)
+
     async def test_training_switches_are_independent_and_reversible(self):
         admin = {'X-Admin-Token': settings.ADMIN_TOKEN}
         path = '/api/admin/settings/training'

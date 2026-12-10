@@ -19,8 +19,9 @@ from typing import Optional
 from fastapi import APIRouter, Header, HTTPException, Query, status
 from fastapi.responses import Response
 
+from . import ai_routes
 from .config import settings
-from .tts_providers import KokoroTTSProvider, wrap_pcm_to_wav
+from .tts_providers import get_tts_provider, wrap_pcm_to_wav
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +73,8 @@ async def tts_word(
             repo = Repo(session)
             account = await resolve_user(repo, authorization=authorization, init_data=init_data)
             await require_practice(repo, account, learning_lesson_id)
-    if not settings.KOKORO_TTS_URL:
+    external = await ai_routes.external("speaking_tts")
+    if not external and not settings.KOKORO_TTS_URL:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "tts_unavailable")
 
     norm = text.strip().lower()
@@ -80,7 +82,7 @@ async def tts_word(
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "empty_text")
 
     use_voice = voice or settings.KOKORO_TTS_VOICE
-    key = _cache_key(norm, use_voice, speed)
+    key = _cache_key(norm, f"polza:{settings.POLZA_TTS_MODEL}:{settings.POLZA_TTS_VOICE}" if external else use_voice, speed)
 
     cached = _cache.get(key)
     if cached is not None:
@@ -92,8 +94,8 @@ async def tts_word(
         )
 
     # Синтез: короткие таймауты — слово готово быстро.
-    provider = KokoroTTSProvider(
-        url=settings.KOKORO_TTS_URL,
+    provider = get_tts_provider(
+        external=external,
         voice=use_voice,
         speed=speed,
         first_chunk_timeout=8.0,

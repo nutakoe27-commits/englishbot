@@ -32,6 +32,7 @@ from pydantic import BaseModel, Field
 
 from . import broadcast as broadcast_mod
 from . import training_availability as training
+from . import ai_routes
 from . import presence
 from .config import settings
 from .db import db_session
@@ -560,6 +561,24 @@ async def update_reminder(user_id: int, req: ReminderRequest) -> UserDetail:
         )
         u2 = await repo.get_user_by_id(user_id)
         return await _user_to_detail(repo, u2)
+
+
+class AIProviderRequest(BaseModel):
+    provider: ai_routes.Provider
+
+
+@router.get("/settings/ai", dependencies=[Depends(require_admin_token)])
+async def ai_settings():
+    return {"routes": await ai_routes.providers(), "configured": bool(settings.POLZA_API_KEY)}
+
+
+@router.put("/settings/ai/{route}", dependencies=[Depends(require_admin_token)])
+async def set_ai_provider(route: ai_routes.Route, req: AIProviderRequest):
+    if req.provider == "polza" and not settings.POLZA_API_KEY:
+        raise HTTPException(422, "Добавьте POLZA_API_KEY в настройки backend")
+    async with db_session() as session:
+        await Repo(session).set_kv("ai_" + route, req.provider)
+    return {"provider": req.provider}
 
 
 @router.get("/settings/training", dependencies=[Depends(require_admin_token)])

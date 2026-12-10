@@ -21,6 +21,7 @@ from typing import Optional
 from sqlalchemy.dialects.mysql import insert as mysql_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from . import ai_routes
 from .db.models import UserMistake, UserVocabulary
 from .db.repo import utcnow
 from .llm_providers import get_llm_provider
@@ -149,7 +150,7 @@ async def capture_session_recap(
         return {"new_words": [], "mistakes": []}
 
     try:
-        llm = get_llm_provider()
+        llm = get_llm_provider(await ai_routes.external("speaking_llm"))
         raw = await llm.complete(
             user_text=transcript,
             history=[],

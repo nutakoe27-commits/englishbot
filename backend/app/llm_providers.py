@@ -21,6 +21,7 @@ from typing import AsyncIterator, Protocol
 import httpx
 
 from .config import settings
+from . import ai_routes
 
 logger = logging.getLogger(__name__)
 
@@ -73,10 +74,15 @@ class VLLMProvider:
     (например, http://host.docker.internal:23333/v1).
     """
 
-    def __init__(self, base_url: str, model_name: str, api_key: str = "not-needed"):
+    def __init__(self, base_url: str, model_name: str, api_key: str = "not-needed", *, external: bool = False):
         self.base_url = base_url.rstrip("/")
         self.model_name = model_name
         self.api_key = api_key
+        self.external = external
+
+    @property
+    def template_options(self):
+        return {} if self.external else {"chat_template_kwargs": {"enable_thinking": False}}
 
     @staticmethod
     def _to_openai(history: list[dict]) -> list[dict]:
@@ -131,7 +137,7 @@ class VLLMProvider:
         """
         messages: list[dict] = [{"role": "system", "content": system_prompt}]
         messages.extend(self._to_openai(history))
-        messages.append({"role": "user", "content": f"/no_think\n{user_text}"})
+        messages.append({"role": "user", "content": user_text if self.external else f"/no_think\n{user_text}"})
 
         payload = {
             "model": self.model_name,
@@ -139,7 +145,7 @@ class VLLMProvider:
             "temperature": 0.6,
             "max_tokens": 400,
             "stream": True,
-            "chat_template_kwargs": {"enable_thinking": False},
+            **self.template_options,
         }
         headers = {
             "Authorization": f"Bearer {self.api_key}",
@@ -321,8 +327,11 @@ async def explain_correction(
 
 # ─── Фабрика ─────────────────────────────────────────────────────────────────
 
-def get_llm_provider() -> LLMProvider:
+def get_llm_provider(external: bool = False) -> VLLMProvider:
     """Создаёт VLLMProvider из настроек. Требует VLLM_BASE_URL и VLLM_MODEL_NAME."""
+    if external:
+        return VLLMProvider(settings.POLZA_BASE_URL, settings.POLZA_LLM_MODEL,
+                            ai_routes.api_key(), external=True)
     if not settings.VLLM_BASE_URL or not settings.VLLM_MODEL_NAME:
         raise RuntimeError(
             "LLM не сконфигурирован: задайте VLLM_BASE_URL и VLLM_MODEL_NAME в .env"

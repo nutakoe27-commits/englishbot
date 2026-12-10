@@ -211,7 +211,7 @@ class WhisperSTTProvider:
 
 # ─── Фабрика ─────────────────────────────────────────────────────────────────
 
-def get_stt_provider(language: Optional[str] = None) -> STTProvider:
+def get_stt_provider(language: Optional[str] = None, *, external=False) -> STTProvider:
     """Создаёт WhisperSTTProvider из настроек.
 
     Args:
@@ -219,6 +219,9 @@ def get_stt_provider(language: Optional[str] = None) -> STTProvider:
                   дефолт из .env (WHISPER_STT_LANGUAGE). Пустая строка
                   = автодетект (Whisper сам определит).
     """
+    if external:
+        from .polza_audio import PolzaSTT
+        return PolzaSTT(language if language is not None else settings.WHISPER_STT_LANGUAGE)
     if not settings.WHISPER_STT_URL:
         raise RuntimeError(
             "STT не сконфигурирован: задайте WHISPER_STT_URL в .env"

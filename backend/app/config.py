@@ -1,4 +1,5 @@
 from typing import Optional
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -170,6 +171,13 @@ class Settings(BaseSettings):
     # ─── LLM (vLLM на V100) ──────────────────────────────────────────────
     # OpenAI-совместимый endpoint. В проде host.docker.internal через
     # SSH-reverse-tunnel до V100: http://host.docker.internal:23333/v1
+    POLZA_API_KEY: Optional[SecretStr] = None
+    POLZA_BASE_URL: str = "https://polza.ai/api/v1"
+    POLZA_LLM_MODEL: str = "openai/gpt-4o-mini"
+    POLZA_STT_MODEL: str = "openai/gpt-4o-transcribe"
+    POLZA_TTS_MODEL: str = "openai/tts-1"
+    POLZA_TTS_VOICE: str = "nova"
+
     VLLM_BASE_URL: Optional[str] = None
 
     # Имя модели, как его выставил vLLM (--served-model-name).

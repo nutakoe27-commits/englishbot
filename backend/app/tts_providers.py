@@ -201,14 +201,17 @@ class KokoroTTSProvider:
 
 # ─── Фабрика ─────────────────────────────────────────────────────────────────
 
-def get_tts_provider() -> TTSProvider:
+def get_tts_provider(*, external=False, voice=None, speed=None, **timeouts) -> TTSProvider:
     """Создаёт KokoroTTSProvider из настроек. Требует KOKORO_TTS_URL."""
+    speed = settings.KOKORO_TTS_SPEED if speed is None else speed
+    if external:
+        from .polza_audio import PolzaTTS
+        return PolzaTTS(speed)
     if not settings.KOKORO_TTS_URL:
         raise RuntimeError(
             "TTS не сконфигурирован: задайте KOKORO_TTS_URL в .env"
         )
-    voice = settings.KOKORO_TTS_VOICE or "af_heart"
-    speed = settings.KOKORO_TTS_SPEED or 1.0
+    voice = voice or settings.KOKORO_TTS_VOICE or "af_heart"
     logger.warning(
         "[TTS] url=%s voice=%s speed=%s",
         settings.KOKORO_TTS_URL, voice, speed,
@@ -216,5 +219,5 @@ def get_tts_provider() -> TTSProvider:
     return KokoroTTSProvider(
         url=settings.KOKORO_TTS_URL,
         voice=voice,
-        speed=float(speed),
+        speed=float(speed), **timeouts,
     )

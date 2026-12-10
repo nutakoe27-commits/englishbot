@@ -27,6 +27,8 @@ import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
+from .llm_providers import get_llm_provider
+from . import ai_routes
 from . import presence
 from . import learning_modules as course
 from .training_availability import require_available
@@ -129,29 +131,30 @@ def _tg_id_from_init_data(init_data: str) -> int:
 # ─── LLM-вызов (паттерн из listening.py:156) ─────────────────────────────────
 
 
-async def _call_llm(system_prompt: str, user_prompt: str, max_tokens: int) -> str:
-    base_url = (settings.VLLM_BASE_URL or "").rstrip("/")
-    if not base_url:
+async def _call_llm(system_prompt: str, user_prompt: str, max_tokens: int, *, route: ai_routes.Route = "grammar_llm") -> str:
+    external = await ai_routes.external(route)
+    if not external and not settings.VLLM_BASE_URL:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "LLM not configured")
+    provider = get_llm_provider(external)
     payload = {
-        "model": settings.VLLM_MODEL_NAME or "",
+        "model": provider.model_name,
         "messages": [
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
+            {"role": "user", "content": user_prompt.removeprefix("/no_think\n") if external else user_prompt},
         ],
         "temperature": 0.7,
         "max_tokens": max_tokens,
         "stream": False,
-        "chat_template_kwargs": {"enable_thinking": False},
+        **provider.template_options,
     }
     headers = {
-        "Authorization": f"Bearer {settings.VLLM_API_KEY or 'not-needed'}",
+        "Authorization": f"Bearer {provider.api_key}",
         "Content-Type": "application/json",
     }
     timeout = httpx.Timeout(connect=10.0, read=120.0, write=10.0, pool=10.0)
     async with httpx.AsyncClient(timeout=timeout) as client:
         resp = await client.post(
-            f"{base_url}/chat/completions", json=payload, headers=headers,
+            f"{provider.base_url}/chat/completions", json=payload, headers=headers,
         )
         if resp.status_code != 200:
             logger.error("[grammar LLM] HTTP %s: %s", resp.status_code, resp.text[:500])

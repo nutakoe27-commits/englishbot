@@ -16,6 +16,7 @@ import logging
 import subprocess
 from typing import Optional
 
+from . import ai_routes
 from .config import settings
 from .stt_providers import get_stt_provider, INPUT_SAMPLE_RATE
 
@@ -55,7 +56,7 @@ async def transcribe_file(audio_path: str, *, language: str = "en") -> str:
     )
 
     # 2. Гоним через STT-провайдер.
-    provider = get_stt_provider()
+    provider = get_stt_provider(language=language, external=await ai_routes.external("speaking_stt"))
     stt_queue: asyncio.Queue[Optional[dict]] = asyncio.Queue()
 
     # Пушим аудио чанками по ~200мс (6400 байт = 3200 сэмплов).

@@ -10,7 +10,7 @@ import {
   type Metrics,
   type OnlineResponse,
   type RetentionCohort,
-  type TrainingSection,
+  type TrainingSection, type AIRoute, type AISettings, type AIProvider,
   type TrainingSettings,
   type UserBrief,
   type UserDetail,
@@ -2606,6 +2606,43 @@ function TrainingSettingsCard() {
   </section>;
 }
 
+const aiRoutes: [AIRoute, string][] = [
+  ["speaking_llm", "Разговор · ответы преподавателя"],
+  ["speaking_stt", "Разговор · распознавание речи"],
+  ["speaking_tts", "Разговор и слова · озвучка"],
+  ["listening_llm", "Слушание · сценарии"],
+  ["listening_tts", "Слушание · озвучка"],
+  ["grammar_llm", "Грамматика и подготовка уроков"],
+];
+
+function AISettingsCard() {
+  const [config, setConfig] = useState<AISettings | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => { api.ai().then(setConfig).catch(e => setError(String(e))); }, []);
+  const save = async (route: AIRoute, provider: AIProvider) => {
+    setBusy(true);
+    setError("");
+    try {
+      const saved = await api.setAI(route, provider);
+      setConfig(current => current && ({...current, routes: {...current.routes, [route]: saved.provider}}));
+    } catch (e) { setError(String(e)); }
+    finally { setBusy(false); }
+  };
+  return <section style={{...S.card, marginBottom: 16}}>
+    <h3 style={S.h3}>Провайдеры ИИ</h3>
+    {error && <p role="alert">{error}</p>}
+    {config && !config.configured && <p>Для подключения Polza добавьте POLZA_API_KEY в окружение backend.</p>}
+    {config && aiRoutes.map(([route, label]) => <label key={route} style={{
+      display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 8, padding: "8px 0",
+    }}>{label}<select value={config.routes[route]} disabled={busy}
+        onChange={e => void save(route, e.target.value as AIProvider)}>
+        <option value="local">Свой GPU</option>
+        <option value="polza" disabled={!config.configured}>Polza AI</option>
+      </select></label>)}
+  </section>;
+}
+
 function SettingsPage() {
   const [enabled, setEnabled] = useState(false);
   const [message, setMessage] = useState("");
@@ -2651,6 +2688,7 @@ function SettingsPage() {
   return (
     <div>
       <h2 style={S.h2}>Настройки</h2>
+      <AISettingsCard />
       <TrainingSettingsCard />
       <form onSubmit={save} style={S.card}>
         <h3 style={S.h3}>Режим технических работ</h3>

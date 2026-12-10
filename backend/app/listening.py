@@ -5,7 +5,7 @@ listening.py — listening-тренажёр (генерация подкаста
     1) принимаем POST /api/listening/generate с category/duration_min/use_vocab/speed/level
     2) собираем prompt и зовём vLLM (один блокирующий complete()-вызов с увеличенным
        max_tokens — стримить смысла нет, аудио всё равно собирается целиком)
-    3) текст отдаём в KokoroTTSProvider, склеиваем все PCM-чанки в bytes
+    3) текст отдаём в get_tts_provider, склеиваем все PCM-чанки в bytes
     4) оборачиваем в WAV (44-байтный RIFF + PCM s16le 24kHz mono)
     5) кладём в in-memory store по audio_id, возвращаем audio_url
     6) пишем в `sessions` mode='listening' для streak/progress-учёта
@@ -34,12 +34,14 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Request, status
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
+from .llm_providers import get_llm_provider
+from . import ai_routes
 from .training_availability import require_available
 from .config import settings
 from .db import db_session
 from . import presence
 from .tts_providers import (
-    KokoroTTSProvider,
+    get_tts_provider,
     OUTPUT_SAMPLE_RATE,
     wrap_pcm_to_wav as _wrap_pcm_to_wav_shared,
 )
@@ -259,31 +261,30 @@ async def _call_llm_for_script(system_prompt: str, user_prompt: str, max_tokens:
     на 10+-минутный подкаст. Логика тут проще: один POST со stream=False, отдаём
     весь content (плюс гигиена reasoning-тегов).
     """
-    base_url = (settings.VLLM_BASE_URL or "").rstrip("/")
-    if not base_url:
+    external = await ai_routes.external('listening_llm')
+    if not external and not settings.VLLM_BASE_URL:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "LLM not configured")
-    model_name = settings.VLLM_MODEL_NAME or ""
-    api_key = settings.VLLM_API_KEY or "not-needed"
 
+    provider = get_llm_provider(external)
     payload = {
-        "model": model_name,
+        "model": provider.model_name,
         "messages": [
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
+            {"role": "user", "content": user_prompt.removeprefix("/no_think\n") if external else user_prompt},
         ],
         "temperature": 0.7,
         "max_tokens": max_tokens,
         "stream": False,
-        "chat_template_kwargs": {"enable_thinking": False},
+        **provider.template_options,
     }
     headers = {
-        "Authorization": f"Bearer {api_key}",
+        "Authorization": f"Bearer {provider.api_key}",
         "Content-Type": "application/json",
     }
     timeout = httpx.Timeout(connect=10.0, read=180.0, write=10.0, pool=10.0)
     async with httpx.AsyncClient(timeout=timeout) as client:
         resp = await client.post(
-            f"{base_url}/chat/completions", json=payload, headers=headers,
+            f"{provider.base_url}/chat/completions", json=payload, headers=headers,
         )
         if resp.status_code != 200:
             logger.error("[listening LLM] HTTP %s: %s", resp.status_code, resp.text[:500])
@@ -310,7 +311,8 @@ async def _call_llm_for_script(system_prompt: str, user_prompt: str, max_tokens:
 
 async def _synthesize_full(text: str, speed: float) -> bytes:
     """Сгенерить весь PCM целиком через Kokoro. Возвращает raw s16le 24kHz mono."""
-    if not settings.KOKORO_TTS_URL:
+    external = await ai_routes.external("listening_tts")
+    if not external and not settings.KOKORO_TTS_URL:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "TTS not configured")
     # Kokoro не стримит синтез: считает целиком, потом отдаёт чанками. На
     # 10-15-минутном тексте до первого чанка может уйти 30-60 сек. Дефолтные
@@ -318,8 +320,8 @@ async def _synthesize_full(text: str, speed: float) -> bytes:
     char_count = len(text)
     first_chunk_to = max(30.0, min(180.0, char_count / 60))   # ~60 чар/сек синтеза
     next_chunk_to = max(30.0, min(120.0, char_count / 120))
-    provider = KokoroTTSProvider(
-        url=settings.KOKORO_TTS_URL,
+    provider = get_tts_provider(
+        external=external,
         voice=settings.KOKORO_TTS_VOICE or "af_heart",
         speed=speed,
         first_chunk_timeout=first_chunk_to,

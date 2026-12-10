@@ -27,6 +27,7 @@ from typing import Optional
 from fastapi import WebSocket, WebSocketDisconnect
 from starlette.websockets import WebSocketState
 
+from . import ai_routes
 from . import presence
 from .config import settings as app_settings
 from .llm_providers import get_llm_provider
@@ -572,7 +573,8 @@ async def run_voice_session(websocket: WebSocket, limits_ctx=None) -> None:
 
     # LLM нужен в любом режиме.
     try:
-        llm = get_llm_provider()
+        routes = await ai_routes.providers()
+        llm = get_llm_provider(routes["speaking_llm"] == "polza")
     except Exception as exc:
         logger.error("Не удалось создать LLM-провайдера: %s", exc)
         await websocket.close(code=1011, reason="Server misconfiguration: LLM provider")
@@ -593,14 +595,14 @@ async def run_voice_session(websocket: WebSocket, limits_ctx=None) -> None:
     try:
         # Принудительно английский: бот для практики английского,
         # автодетект пускает в LLM русскую речь — это ломает сценарий.
-        stt = get_stt_provider(language="en")
+        stt = get_stt_provider(language="en", external=routes["speaking_stt"] == "polza")
     except Exception as exc:
         logger.error("Не удалось создать STT-провайдера: %s", exc)
         await websocket.close(code=1011, reason="Server misconfiguration: STT provider")
         return
 
     try:
-        tts = get_tts_provider()
+        tts = get_tts_provider(external=routes["speaking_tts"] == "polza")
     except Exception as exc:
         logger.error("Не удалось создать TTS-провайдера: %s", exc)
         await websocket.close(code=1011, reason="Server misconfiguration: TTS provider")

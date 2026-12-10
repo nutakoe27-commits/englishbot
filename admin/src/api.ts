@@ -180,6 +180,9 @@ export interface UserDetail extends UserBrief {
   cefr_tested_at?: string | null;
 }
 
+export type AIRoute = "speaking_llm" | "speaking_stt" | "speaking_tts" | "listening_llm" | "listening_tts" | "grammar_llm";
+export type AIProvider = "local" | "polza";
+export type AISettings = {routes: Record<AIRoute, AIProvider>, configured: boolean};
 export type TrainingSection = "speaking" | "listening" | "grammar";
 export type TrainingSettings = Record<TrainingSection, boolean>;
 
@@ -246,6 +249,11 @@ export const api = {
     request<UserDetail>(`/api/admin/users/${id}/reminder`, {
       method: "POST",
       body: JSON.stringify(body),
+    }),
+  ai: () => request<AISettings>("/api/admin/settings/ai"),
+  setAI: (route: AIRoute, provider: AIProvider) =>
+    request<{provider: AIProvider}>(`/api/admin/settings/ai/${route}`, {
+      method: "PUT", body: JSON.stringify({provider}),
     }),
   training: () => request<TrainingSettings>("/api/admin/settings/training"),
   setTraining: (section: TrainingSection, unavailable: boolean) =>

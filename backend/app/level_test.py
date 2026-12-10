@@ -50,6 +50,8 @@ import httpx
 from fastapi import APIRouter, Header, HTTPException, Request, status
 from pydantic import BaseModel, Field
 
+from .llm_providers import get_llm_provider
+from . import ai_routes
 from .config import settings
 from .db import db_session
 from .level_test_bank import (
@@ -896,22 +898,23 @@ async def build_report(
         "Напиши разбор по структуре из системного промпта."
     )
 
-    base_url = (settings.VLLM_BASE_URL or "").rstrip("/")
-    if not base_url:
+    external = await ai_routes.external('grammar_llm')
+    if not external and not settings.VLLM_BASE_URL:
         raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "llm_not_configured")
+    provider = get_llm_provider(external)
     payload = {
-        "model": settings.VLLM_MODEL_NAME or "",
+        "model": provider.model_name,
         "messages": [
             {"role": "system", "content": _REPORT_SYSTEM},
-            {"role": "user", "content": user_payload},
+            {"role": "user", "content": user_payload.removeprefix("/no_think\n") if external else user_payload},
         ],
         "temperature": 0.6,
         "max_tokens": 500,
         "stream": False,
-        "chat_template_kwargs": {"enable_thinking": False},
+        **provider.template_options,
     }
     headers = {
-        "Authorization": f"Bearer {settings.VLLM_API_KEY or 'not-needed'}",
+        "Authorization": f"Bearer {provider.api_key}",
         "Content-Type": "application/json",
     }
     try:
@@ -919,7 +922,7 @@ async def build_report(
             timeout=httpx.Timeout(connect=10.0, read=90.0, write=10.0, pool=10.0)
         ) as client:
             resp = await client.post(
-                f"{base_url}/chat/completions", json=payload, headers=headers,
+                f"{provider.base_url}/chat/completions", json=payload, headers=headers,
             )
         resp.raise_for_status()
         content = (resp.json()["choices"][0]["message"].get("content") or "").strip()

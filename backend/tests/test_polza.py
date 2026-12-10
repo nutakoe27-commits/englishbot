@@ -1,0 +1,66 @@
+import asyncio
+import base64
+import json
+import unittest
+from unittest.mock import patch
+
+import httpx
+from pydantic import SecretStr
+
+from app.config import settings
+from app.llm_providers import get_llm_provider
+from app.polza_audio import PolzaSTT, PolzaTTS
+from app.tts_providers import wrap_pcm_to_wav
+
+
+class PolzaContractTests(unittest.IsolatedAsyncioTestCase):
+    def mock_api(self, handle):
+        key = patch.object(settings, "POLZA_API_KEY", SecretStr("test-only"))
+        key.start()
+        self.addCleanup(key.stop)
+        client = httpx.AsyncClient(transport=httpx.MockTransport(handle))
+        factory = patch("httpx.AsyncClient", return_value=client)
+        factory.start()
+        self.addCleanup(factory.stop)
+
+    async def test_chat_stream(self):
+        def handle(request):
+            self.assertEqual(request.url.path, "/api/v1/chat/completions")
+            self.assertEqual(request.headers["authorization"], "Bearer test-only")
+            body = json.loads(request.content)
+            self.assertEqual(body["messages"][-1]["content"], "Hello")
+            self.assertNotIn("chat_template_kwargs", body)
+            return httpx.Response(200, text='data: {"choices":[{"delta":{"content":"Hello!"}}]}\n\ndata: [DONE]\n')
+        self.mock_api(handle)
+        self.assertEqual(await get_llm_provider(True).complete("Hello", [], "Tutor"), "Hello!")
+
+    async def test_transcription_after_eou(self):
+        def handle(request):
+            body = json.loads(request.content)
+            self.assertEqual(body["language"], "en")
+            self.assertEqual(request.url.path, "/api/v1/audio/transcriptions")
+            wav = base64.b64decode(body["file"].split(",")[1])
+            self.assertEqual(wav, wrap_pcm_to_wav(bytes(640), 16000))
+            return httpx.Response(200, json={"text": "Hello!"})
+        self.mock_api(handle)
+        queue = asyncio.Queue()
+        queue.put_nowait({"kind": "audio", "data": bytes(640)})
+        queue.put_nowait({"kind": "eou"})
+        self.assertEqual([x async for x in PolzaSTT("en").stream(queue)], [("final", "Hello!"), ("eou", "")])
+
+    async def test_long_podcast_reassembles_pcm_without_wav_headers(self):
+        parts = []
+        def handle(request):
+            body = json.loads(request.content)
+            self.assertEqual(body["response_format"], "wav")
+            self.assertEqual(body["voice"], "nova")
+            self.assertLessEqual(len(body["input"]), 5000)
+            parts.append(body["input"])
+            encoded = base64.b64encode(wrap_pcm_to_wav(b"\x10\x00")).decode()
+            return httpx.Response(200, json={"audio": encoded})
+        self.mock_api(handle)
+        text = "Learning English. " * 400
+        pcm = b"".join([x async for x in PolzaTTS(1.0).synthesize(text)])
+        self.assertEqual(" ".join(parts), text.strip())
+        self.assertGreater(len(parts), 1)
+        self.assertEqual(pcm, b"\x10\x00" * len(parts))
