@@ -173,7 +173,7 @@ class Settings(BaseSettings):
     # SSH-reverse-tunnel до V100: http://host.docker.internal:23333/v1
     POLZA_API_KEY: Optional[SecretStr] = None
     POLZA_BASE_URL: str = "https://polza.ai/api/v1"
-    POLZA_LLM_MODEL: str = "openai/gpt-4o-mini"
+    POLZA_LLM_MODEL: str = "qwen/qwen4-35b-a3b"
     POLZA_STT_MODEL: str = "openai/gpt-4o-transcribe"
     POLZA_TTS_MODEL: str = "openai/tts-1"
     POLZA_TTS_VOICE: str = "nova"
