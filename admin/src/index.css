@@ -50,3 +50,59 @@ body {
 .adm-nav-scroll::-webkit-scrollbar {
   display: none;
 }
+
+.token-usage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.token-period {
+  display: inline-flex;
+  padding: 3px;
+  background: #f1f4f8;
+  border-radius: 9px;
+}
+.token-period button {
+  border: 0;
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: transparent;
+  color: #475569;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+}
+.token-period button[aria-pressed="true"] {
+  background: white;
+  color: #1d4ed8;
+  box-shadow: 0 1px 4px #26395e26;
+}
+.token-period button:focus-visible { outline: 2px solid #2563eb; }
+.token-providers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 12px;
+  margin-top: 16px;
+}
+.token-provider {
+  padding: 16px;
+  border: 1px solid #dfe5ed;
+  border-radius: 10px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.token-provider h4 { margin: 0 0 6px; font-size: 15px; }
+.token-provider strong { color: #183255; font-size: 28px; }
+.token-provider dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  border-top: 1px solid #e5e7eb;
+  margin: 12px 0 0;
+  padding-top: 10px;
+}
+.token-provider dt, .token-note { color: #596579; font-size: 13px; }
+.token-provider dd { margin: 4px 0 0; font-weight: 600; }
+.token-note { margin: 12px 0 0; line-height: 1.5; }

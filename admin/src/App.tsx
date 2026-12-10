@@ -504,22 +504,30 @@ function TokenUsageCard() {
       .catch(e => { if (active) setError(String(e)); });
     return () => { active = false; };
   }, [days]);
-  return <section style={S.card}>
-    <h3 style={S.h3}>Расход токенов</h3>
-    <select aria-label="Период расхода токенов" value={days} onChange={e => setDays(Number(e.target.value))}>
-      <option value={1}>Сегодня (МСК)</option><option value={7}>7 дней</option><option value={30}>30 дней</option>
-    </select>
-    {error && <p role="alert">{error}</p>}
-    {!usage && !error && <p>Загружаем…</p>}
-    {usage && <table style={{width: "100%", marginTop: 12, textAlign: "left"}}>
-      <thead><tr>{["Провайдер", "Вход", "Выход", "Всего"].map(label => <th key={label}>{label}</th>)}</tr></thead>
-      <tbody>{(["local", "polza"] as const).map(key => {
+  return <section style={{...S.card, marginBottom: 16}} aria-labelledby="token-usage-title">
+    <header className="token-usage-header">
+      <h3 id="token-usage-title" style={{...S.h3, margin: 0}}>Расход токенов</h3>
+      <div className="token-period" role="group" aria-label="Период расхода токенов">
+        {([1, 7, 30] as const).map(period => <button key={period} type="button"
+          aria-pressed={period === days} onClick={() => setDays(period)}>
+          {period === 1 ? "Сегодня" : period + " дней"}
+        </button>)}
+      </div>
+    </header>
+    {error && <p role="alert" style={S.erroror}>{error}</p>}
+    {!usage && !error && <p role="status" style={S.muted}>Загружаем…</p>}
+    {usage && <div className="token-providers">
+      {(["local", "polza"] as const).map(key => {
         const row = usage[key] ?? {input: 0, output: 0};
-        return <tr key={key}><td>{key === "local" ? "Свой GPU" : "Polza AI"}</td>
-          {[row.input, row.output, row.input + row.output].map((n, i) => <td key={i}>{n.toLocaleString("ru-RU")}</td>)}</tr>;
-      })}</tbody>
-    </table>}
-    <p style={S.muted}>Текстовые запросы, для которых модель сообщила расход. Учёт ведётся с момента обновления.</p>
+        return <article key={key} className="token-provider">
+          <h4>{key === "local" ? "Свой GPU" : "Polza AI"}</h4>
+          <strong aria-label="Всего токенов">{(row.input + row.output).toLocaleString("ru-RU")}</strong>
+          <dl>{([["Входные", row.input], ["Выходные", row.output]] as const).map(([name, n]) =>
+            <div key={name}><dt>{name}</dt><dd>{n.toLocaleString("ru-RU")}</dd></div>)}</dl>
+        </article>;
+      })}
+    </div>}
+    <p className="token-note">По данным текстовых моделей с момента включения учёта. Дни по Москве.</p>
   </section>;
 }
 
@@ -688,7 +696,6 @@ function Dashboard() {
         ))}
       </div>
 
-      <TokenUsageCard />
       <ModesTodayCard metrics={metrics} />
       <ActiveAvgCard metrics={metrics} />
       <AuthStatsCard />
@@ -2734,6 +2741,7 @@ function SettingsPage() {
     <div>
       <h2 style={S.h2}>Настройки</h2>
       <AISettingsCard />
+      <TokenUsageCard />
       <TrainingSettingsCard />
       <form onSubmit={save} style={S.card}>
         <h3 style={S.h3}>Режим технических работ</h3>
