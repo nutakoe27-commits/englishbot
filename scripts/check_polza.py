@@ -2,6 +2,7 @@
 import argparse
 import asyncio
 import subprocess
+import re
 from time import monotonic
 
 import httpx
@@ -75,11 +76,31 @@ async def transcribe(pcm, external=True):
     raise ValueError("Empty transcript")
 
 
+async def gemini_lite_model():
+    async with httpx.AsyncClient(timeout=15) as client:
+        response = await client.get(settings.POLZA_BASE_URL.rstrip("/") + "/models")
+        response.raise_for_status()
+    candidates = []
+    for row in response.json()["data"]:
+        label = re.sub(r"[^a-z0-9]", "", (row.get("name", "") + row["id"]).lower())
+        if row["id"].startswith("google/") and "gemini38flashlitetts" in label:
+            candidates.append(row["id"])
+    if len(candidates) != 1:
+        raise SystemExit(f"Expected one Gemini 3.8 Flash Lite TTS model. Matches: {candidates}")
+    return candidates[0]
+
+
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--compare-stt", metavar="FILE", help="Send this recording to local STT and Polza")
     parser.add_argument("--tts-only", action="store_true", help="One short external synthesis, no LLM or STT")
+    parser.add_argument("--gemini-lite", action="store_true", help="Find Gemini Flash Lite TTS in the catalog and test Kore")
     args = parser.parse_args()
+    if args.gemini_lite:
+        settings.POLZA_TTS_MODEL = await gemini_lite_model()
+        settings.POLZA_TTS_VOICE = "Kore"
+        print(f"Testing {settings.POLZA_TTS_MODEL} with Kore", flush=True)
+        args.tts_only = True
     if args.tts_only:
         provider = get_tts_provider(external=True)
         async def check_audio():

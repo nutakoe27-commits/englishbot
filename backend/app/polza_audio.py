@@ -48,7 +48,7 @@ class PolzaSTT:
         yield "eou", ""
 
 
-async def speech_pcm(response):
+async def speech_pcm(response, speed=1.0):
     """Normalize a JSON/base64 or binary speech response to the player's format."""
     if response.headers.get("content-type", "").split(";")[0].strip().lower() == "application/json":
         encoded = response.json()["audio"]
@@ -61,7 +61,7 @@ async def speech_pcm(response):
     if audio[:4] == b"RIFF" and audio[8:12] == b"WAVE":
         try:
             with wave.open(io.BytesIO(audio)) as source:
-                if (source.getnchannels(), source.getsampwidth(), source.getframerate()) == (1, 2, 24000):
+                if speed == 1 and (source.getnchannels(), source.getsampwidth(), source.getframerate()) == (1, 2, 24000):
                     pcm = source.readframes(source.getnframes())
                     if not pcm:
                         raise ValueError("Empty WAV from Polza")
@@ -76,6 +76,7 @@ async def speech_pcm(response):
 
     process = await asyncio.create_subprocess_exec(
         "ffmpeg", "-v", "error", "-protocol_whitelist", "pipe", "-f", container, "-i", "pipe:0",
+        *(["-af", f"atempo={float(speed)}"] if speed != 1 else []),
         "-f", "s16le", "-ac", "1", "-ar", "24000", "pipe:1",
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
     )
@@ -102,7 +103,11 @@ class PolzaTTS:
 
     async def request_audio(self, client, part):
         payload = {"model": self.model, "voice": self.voice, "input": part, "speed": self.speed}
-        if self.model == ELEVEN_TURBO:
+        if self.model.startswith("google/"):
+            # Gemini voices use native pacing. Apply the learner's speed after decoding.
+            payload.pop("speed")
+            payload["response_format"] = "wav"
+        elif self.model == ELEVEN_TURBO:
             payload.update(language_code="en", response_format="mp3")
         else:
             payload["response_format"] = "wav"
@@ -122,6 +127,6 @@ class PolzaTTS:
                     self.model, self.voice = ELEVEN_TURBO, "Rachel"
                     response = await self.request_audio(client, part)
                 response.raise_for_status()
-                pcm = await speech_pcm(response)
+                pcm = await speech_pcm(response, self.speed if self.model.startswith("google/") else 1.0)
                 for offset in range(0, len(pcm), 8192):
                     yield pcm[offset:offset + 8192]

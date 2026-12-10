@@ -71,6 +71,17 @@ class PolzaContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotEqual(calls[1]["input"], calls[2]["input"])
         self.assertEqual(len(pcm), 960)
 
+    async def test_gemini_voice_and_local_speed(self):
+        def handle(request):
+            data = json.loads(request.content)
+            self.assertEqual(data["voice"], "Kore")
+            self.assertNotIn("speed", data)
+            return httpx.Response(200, content=wrap_pcm_to_wav(bytes(48000)))
+        self.mock_api(handle)
+        with patch.object(settings, "POLZA_TTS_MODEL", "google/test"), patch.object(settings, "POLZA_TTS_VOICE", "Kore"):
+            pcm = b"".join([chunk async for chunk in PolzaTTS(0.8).synthesize("Hello")])
+        self.assertGreater(len(pcm), 48000)
+
     async def test_binary_wav_at_other_sample_rate(self):
         def handle(request):
             return httpx.Response(200, content=wrap_pcm_to_wav(bytes(32000), 16000),
