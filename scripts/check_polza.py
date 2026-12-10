@@ -1,4 +1,5 @@
 """Probe paid Polza services using synthetic data, independently of live routing."""
+import argparse
 import asyncio
 import subprocess
 from time import monotonic
@@ -57,21 +58,38 @@ async def speech(external):
     return audio
 
 
-async def transcribe(audio):
-    pcm = subprocess.run(
-        ["ffmpeg", "-v", "error", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "pipe:0",
-         "-f", "s16le", "-ar", "16000", "pipe:1"], input=audio, capture_output=True, check=True, timeout=10,
+def decode_pcm(arguments, audio=None):
+    return subprocess.run(
+        ["ffmpeg", "-v", "error", *arguments, "-f", "s16le", "-ar", "16000", "-ac", "1", "pipe:1"],
+        input=audio, capture_output=True, check=True, timeout=15,
     ).stdout
+
+
+async def transcribe(pcm, external=True):
     queue = asyncio.Queue()
     queue.put_nowait({"kind": "audio", "data": pcm})
     queue.put_nowait({"kind": "eou"})
-    async for kind, value in get_stt_provider("en", external=True).stream(queue):
+    async for kind, value in get_stt_provider("en", external=external).stream(queue):
         if kind == "final" and value.strip():
             return value
     raise ValueError("Empty transcript")
 
 
 async def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--compare-stt", metavar="FILE", help="Send this recording to local STT and Polza")
+    args = parser.parse_args()
+    if args.compare_stt:
+        pcm = decode_pcm(["-i", args.compare_stt, "-t", "60"])
+        success = True
+        for label, external in [("Local Whisper", False), (settings.POLZA_STT_MODEL, True)]:
+            text = await probe(label, transcribe(pcm, external))
+            if text:
+                print(f"Transcript: {text}", flush=True)
+            else:
+                success = False
+        return 0 if success else 1
+
     reply = await probe(f"LLM {settings.POLZA_LLM_MODEL}", chat())
     audio = await probe(f"TTS {settings.POLZA_TTS_MODEL} ({settings.POLZA_TTS_VOICE})", speech(True))
     sample = audio
@@ -79,7 +97,7 @@ async def main():
         sample = await probe("Kokoro (test input for STT)", speech(False))
     text = None
     if sample:
-        text = await probe(f"STT {settings.POLZA_STT_MODEL}", transcribe(sample))
+        text = await probe(f"STT {settings.POLZA_STT_MODEL}", transcribe(decode_pcm(["-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "pipe:0"], sample)))
         if text:
             print(f"Transcript: {text}", flush=True)
     else:

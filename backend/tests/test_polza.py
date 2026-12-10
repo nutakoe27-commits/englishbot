@@ -53,6 +53,14 @@ class PolzaContractTests(unittest.IsolatedAsyncioTestCase):
         queue.put_nowait({"kind": "eou"})
         self.assertEqual([x async for x in PolzaSTT("en").stream(queue)], [("final", "Hello!"), ("eou", "")])
 
+    async def test_binary_wav_at_other_sample_rate(self):
+        def handle(request):
+            return httpx.Response(200, content=wrap_pcm_to_wav(bytes(32000), 16000),
+                                  headers={"Content-Type": "audio/wav"})
+        self.mock_api(handle)
+        pcm = b"".join([chunk async for chunk in PolzaTTS(1).synthesize("hello")])
+        self.assertEqual(len(pcm), 48000)
+
     async def test_long_podcast_reassembles_pcm_without_wav_headers(self):
         parts = []
         def handle(request):

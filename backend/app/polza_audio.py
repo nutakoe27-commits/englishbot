@@ -1,4 +1,5 @@
 """OpenAI-compatible speech transport. The application uses mono signed 16-bit PCM."""
+import asyncio
 import base64
 import io
 import wave
@@ -46,6 +47,48 @@ class PolzaSTT:
         yield "eou", ""
 
 
+async def speech_pcm(response):
+    """Normalize a JSON/base64 or binary speech response to the player's format."""
+    if response.headers.get("content-type", "").split(";")[0].strip().lower() == "application/json":
+        encoded = response.json()["audio"]
+        if encoded.startswith("data:"):
+            encoded = encoded.split(",", 1)[1]
+        audio = base64.b64decode(encoded, validate=True)
+    else:
+        audio = response.content
+
+    if audio[:4] == b"RIFF" and audio[8:12] == b"WAVE":
+        try:
+            with wave.open(io.BytesIO(audio)) as source:
+                if (source.getnchannels(), source.getsampwidth(), source.getframerate()) == (1, 2, 24000):
+                    pcm = source.readframes(source.getnframes())
+                    if not pcm:
+                        raise ValueError("Empty WAV from Polza")
+                    return pcm
+        except wave.Error:
+            pass  # ffmpeg also supports extensible and floating-point WAV.
+        container = "wav"
+    elif audio.startswith(b"ID3") or (len(audio) >= 2 and audio[0] == 255 and audio[1] & 224 == 224):
+        container = "mp3"
+    else:
+        raise ValueError("Unrecognized speech audio from Polza")
+
+    process = await asyncio.create_subprocess_exec(
+        "ffmpeg", "-v", "error", "-protocol_whitelist", "pipe", "-f", container, "-i", "pipe:0",
+        "-f", "s16le", "-ac", "1", "-ar", "24000", "pipe:1",
+        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+    )
+    try:
+        pcm, _ = await asyncio.wait_for(process.communicate(audio), 30)
+    finally:
+        if process.returncode is None:
+            process.kill()
+            await process.wait()
+    if process.returncode or not pcm:
+        raise ValueError("Failed to decode Polza speech audio")
+    return pcm
+
+
 class PolzaTTS:
     def __init__(self, speed):
         self.speed = speed
@@ -58,9 +101,6 @@ class PolzaTTS:
                 response = await client.post(settings.POLZA_BASE_URL.rstrip("/") + "/audio/speech",
                                              headers={"Authorization": f"Bearer {ai_routes.api_key()}"}, json=payload)
                 response.raise_for_status()
-                wav = base64.b64decode(response.json()["audio"], validate=True)
-                with wave.open(io.BytesIO(wav)) as source:
-                    if (source.getnchannels(), source.getsampwidth(), source.getframerate()) != (1, 2, 24000):
-                        raise ValueError("Expected mono 24 kHz 16-bit WAV from Polza")
-                    while pcm := source.readframes(4096):
-                        yield pcm
+                pcm = await speech_pcm(response)
+                for offset in range(0, len(pcm), 8192):
+                    yield pcm[offset:offset + 8192]

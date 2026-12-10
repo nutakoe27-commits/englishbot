@@ -174,8 +174,8 @@ class Settings(BaseSettings):
     POLZA_API_KEY: Optional[SecretStr] = None
     POLZA_BASE_URL: str = "https://polza.ai/api/v1"
     POLZA_LLM_MODEL: str = "qwen/qwen4-35b-a3b"
-    POLZA_STT_MODEL: str = "openai/gpt-4o-transcribe"
-    POLZA_TTS_MODEL: str = "openai/tts-1"
+    POLZA_STT_MODEL: str = "openai/whisper-large-v3-turbo"
+    POLZA_TTS_MODEL: str = "openai/gpt-4o-mini-tts"
     POLZA_TTS_VOICE: str = "nova"
 
     VLLM_BASE_URL: Optional[str] = None
