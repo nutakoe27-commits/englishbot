@@ -57,11 +57,11 @@ check_temperature() {
     else
       rc=$?
     fi
-    if ((rc != 124)); then
+    if ((rc != 124 && rc != 137)); then
       reason="nvidia-smi failed (exit $rc): ${reading:-<no output>}"
       break
     fi
-    reason="GPU telemetry timed out after $deadline s"
+    reason="GPU telemetry unavailable after probe (exit $rc, timeout ${deadline}s)"
     # Retry a single missed sample only with a recent reading well below cutoff.
     if [[ $deadline == 5 && $last_temp != unknown ]] && ((10#$last_temp < 70)); then
       printf '%s %s; last good temperature=%s C; retrying once\n' "$(date -Is)" "$reason" "$last_temp" | tee -a "$run/gpu.log" >&2

@@ -12,12 +12,21 @@ trial=/run/systemd/system/$q.d/zz-englishbot-capacity.conf
 exec 8>"$HOME/englishbot-voice-one-v100/cpu-pilot.lock"
 flock -n 8 || { echo 'Another profile operation is running'; exit 1; }
 health() {
-  local port=$1
-  for ((i=0;i<180;i++)); do
+  local port=$1 limit=360 service started=$SECONDS
+  case $port in
+    23333) service=$q; limit=1200 ;;
+    23334) service=$w ;;
+    23335) service=$k ;;
+  esac
+  while ((SECONDS - started < limit)); do
     curl --noproxy '*' -fs --max-time 2 "http://127.0.0.1:$port/health" && return 0
+    if systemctl is-failed --quiet "$service"; then
+      journalctl -u "$service" -n 12 --no-pager >&2 || true
+      return 1
+    fi
     sleep 2
   done
-  echo "Health timeout on $port" >&2
+  echo "Health timeout on $port after ${limit}s" >&2
   return 1
 }
 speech_ready() { health 23334 && health 23335; }
