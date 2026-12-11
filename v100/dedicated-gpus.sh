@@ -57,8 +57,9 @@ sudo -v
 if [[ $1 == move ]]; then
   [[ ! -e $wc && ! -e $kc ]] || { echo 'Existing dedicated voice profile'; verify_speech; exit; }
   tmp=$(mktemp)
-  trap 'rm -f -- "$tmp"' EXIT
-  trap 'rc=$?; trap - ERR; restore_speech || echo "Check speech rollback" >&2; exit "$rc"' ERR
+  trap 'rc=$?; trap - EXIT; rm -f -- "$tmp"; if ((rc)); then restore_speech || echo "Check speech rollback" >&2; fi; exit "$rc"' EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM HUP
   printf '[Service]\nEnvironment=CUDA_VISIBLE_DEVICES=%s WHISPER_DEVICE=cuda\n' "$vgpu" >"$tmp"
   sudo install -Dm644 "$tmp" "$wc"
   printf '[Service]\nEnvironment=CUDA_VISIBLE_DEVICES=%s KOKORO_GPU_INDEX=%s KOKORO_DEVICE=cuda\n' "$vgpu" "$vgpu" >"$tmp"
