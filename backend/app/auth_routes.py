@@ -10,6 +10,8 @@ Google/Apple убраны (миграция 0021): иностранный OAuth 
 
 from __future__ import annotations
 
+import asyncio
+
 import logging
 from typing import Literal, Optional
 
@@ -83,6 +85,7 @@ class _LoginIn(BaseModel):
 
 
 class _SetPasswordIn(BaseModel):
+    current_password: Optional[str] = None
     email: Optional[str] = None    # для TG-юзеров, у которых email ещё не задан
     password: str
 
@@ -552,8 +555,7 @@ async def auth_login(body: _LoginIn) -> dict:
 async def auth_set_password(
     body: _SetPasswordIn, authorization: Optional[str] = Header(None),
 ) -> dict:
-    """Задать пароль (и опц. email) текущему юзеру — например, TG-юзер хочет
-    добавить email-вход. Без проверки старого пароля (нет email-верификации)."""
+    """Add email login or change its password after checking the current one."""
     _require_db()
     if not body.password or len(body.password) < auth_lib.PASSWORD_MIN_LEN:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "weak_password")
@@ -562,6 +564,19 @@ async def auth_set_password(
     async with db_session() as session:
         repo = Repo(session)
         user = await auth_lib.resolve_user(repo, authorization=authorization)
+
+        user, native = await repo.lock_password_account(user.id)
+        if user is None:
+            raise HTTPException(404, "user_not_found")
+        if native:
+            if not body.current_password or not await asyncio.to_thread(
+                auth_lib.verify_password, body.current_password, user.password_hash
+            ):
+                raise HTTPException(400, "wrong_current_password")
+            await auth_lib.replace_password(user, body.password)
+            return {"ok": True}
+        if body.current_password is not None:
+            raise HTTPException(409, "no_native")
 
         # Если email передали — нормализуем и проверяем уникальность.
         if body.email:

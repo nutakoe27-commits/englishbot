@@ -1122,6 +1122,50 @@ function UsersList() {
 }
 
 // ─── User detail ─────────────────────────────────────────────────────────────
+function AdminPasswordReset({ user }: { user: UserDetail }) {
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+    const fields = new FormData(event.currentTarget);
+    const password = String(fields.get("password"));
+    if (password !== fields.get("repeat")) {
+      setError("Пароли не совпадают");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      await api.resetPassword(user.id, password);
+      setEditing(false);
+      setSaved(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Не удалось сохранить пароль");
+    } finally { setBusy(false); }
+  };
+  return <div style={{marginTop: 12}}>
+    {editing ? <form onSubmit={submit} style={{...S.card, display: "grid", gap: 10, maxWidth: 420}}>
+      <strong>Новый пароль для {user.email || "ID " + user.id}</strong>
+      <input type="password" name="password" required minLength={8} maxLength={128} style={S.input}
+        autoComplete="new-password" aria-label="Новый пароль" placeholder="Новый пароль (от 8 символов)" />
+      <input type="password" name="repeat" required maxLength={128} style={S.input}
+        autoComplete="new-password" aria-label="Повторите пароль" placeholder="Повторите пароль" />
+      {error && <span role="alert" style={S.erroror}>{error}</span>}
+      <div style={{display: "flex", gap: 8, flexWrap: "wrap"}}>
+        <button style={S.btn} disabled={busy}>{busy ? "Сохраняем…" : "Сохранить пароль"}</button>
+        <button type="button" style={S.btnSecondary} disabled={busy}
+          onClick={() => { setEditing(false); setError(""); }}>Отмена</button>
+      </div>
+    </form> : <button style={S.btnSecondary} onClick={() => {
+      setSaved(false); setEditing(true);
+    }}>Сменить пароль</button>}
+    {saved && <p style={S.success} role="status">Пароль изменён</p>}
+  </div>;
+}
+
 function UserPage({ id, onBack }: { id: number; onBack: () => void }) {
   const [u, setU] = useState<UserDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -1173,6 +1217,8 @@ function UserPage({ id, onBack }: { id: number; onBack: () => void }) {
           : ""}
         {u.email ? ` · ${u.email}` : ""}
       </div>
+
+      {u.id === id && u.auth_providers?.includes("native") && <AdminPasswordReset key={id} user={u} />}
 
       {msg && <div style={{ ...S.success, marginTop: 12 }}>{msg}</div>}
       {err && <div style={{ ...S.erroror, marginTop: 12 }}>{err}</div>}

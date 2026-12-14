@@ -167,11 +167,12 @@ export async function requestUnlinkNative(): Promise<NativeResult> {
 
 /** Задать пароль (и опц. email) текущему юзеру (Bearer JWT). */
 export async function setPassword(
-  password: string, email?: string,
+  password: string, email?: string, currentPassword?: string,
 ): Promise<NativeResult> {
   const res = await _postJson("/api/auth/set-password", {
     password,
     email: email || null,
+    current_password: currentPassword,
   });
   if (res.ok) return { ok: true };
   return { ok: false, error: await _readError(res) };

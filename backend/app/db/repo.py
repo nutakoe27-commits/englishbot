@@ -254,6 +254,14 @@ class Repo:
         await self._ensure_identity(user.id, "native", email, email)
         return user
 
+    async def lock_password_account(self, user_id: int) -> tuple[Optional[User], bool]:
+        """Read the latest hash and email login under lock before updating credentials."""
+        user = await self.s.get(User, user_id, with_for_update=True, populate_existing=True)
+        native = await self.s.scalar(select(UserIdentity.user_id).where(
+            UserIdentity.user_id == user_id, UserIdentity.provider == "native"
+        ).with_for_update())
+        return user, native is not None
+
     async def set_password(self, user_id: int, password_hash: str) -> None:
         """Задать/обновить пароль и создать native-identity, если её нет.
 

@@ -13,6 +13,7 @@ Google/Apple убраны (миграция 0021): иностранный OAuth 
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import hmac
 import logging
@@ -50,6 +51,14 @@ def normalize_email(raw: str) -> Optional[str]:
 
 def hash_password(plain: str) -> str:
     return _PWD_HASHER.hash(plain)
+
+
+async def replace_password(user, password: str) -> None:
+    from .db.repo import utcnow
+    if not PASSWORD_MIN_LEN <= len(password) <= 128:
+        raise HTTPException(400, "weak_password")
+    user.password_hash = await asyncio.to_thread(hash_password, password)
+    user.updated_at = utcnow()
 
 
 def verify_password(plain: str, hashed: Optional[str]) -> bool:

@@ -145,6 +145,10 @@ class UserDetail(UserBrief):
     cefr_tested_at: Optional[str] = None
 
 
+class PasswordResetRequest(BaseModel):
+    password: str
+
+
 class GrantRequest(BaseModel):
     days: int = Field(ge=1, le=3650)
     notes: Optional[str] = None
@@ -483,6 +487,19 @@ async def user_detail(user_id: int) -> UserDetail:
         if u is None:
             raise HTTPException(404, "Юзер не найден")
         return await _user_to_detail(repo, u)
+
+
+@router.post("/users/{user_id}/password", dependencies=[Depends(require_admin_token)])
+async def reset_user_password(user_id: int, req: PasswordResetRequest):
+    from .auth import replace_password
+    async with db_session() as session:
+        user, native = await Repo(session).lock_password_account(user_id)
+        if user is None:
+            raise HTTPException(404, "Пользователь не найден")
+        if not native:
+            raise HTTPException(409, "Вход по email не подключён")
+        await replace_password(user, req.password)
+    return {"ok": True}
 
 
 @router.post(

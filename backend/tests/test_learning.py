@@ -184,6 +184,38 @@ class LearningTests(unittest.IsolatedAsyncioTestCase):
         await self.post(f'/lessons/{key}/advance',{'step_index':4})
         if finish: return await self.post(f'/lessons/{key}/finish',{'elapsed_sec':90})
 
+    async def test_native_password_change_and_admin_reset(self):
+        from app.auth import hash_password
+        from app.db.models import UserIdentity
+        async with db_session() as session:
+            account = await session.get(User, self.uid)
+            email = account.email
+            account.password_hash = hash_password("old-password")
+            await session.execute(delete(UserIdentity).where(UserIdentity.user_id == self.other_uid))
+        path = "/api/auth/set-password"
+        admin_path = f"/api/admin/users/{self.uid}/password"
+        admin = {"X-Admin-Token": settings.ADMIN_TOKEN}
+        async def login(password):
+            return (await self.client.post("/api/auth/login", json={"email": email, "password": password})).status_code
+        body = {"password": "new-password"}
+        self.assertEqual((await self.client.post(path, headers=self.headers, json=body)).status_code, 400)
+        self.assertEqual((await self.client.post(path, headers=self.headers,
+            json={**body, "current_password": "wrong"})).status_code, 400)
+        self.assertEqual(await login("old-password"), 200)
+        result = await self.client.post(path, headers=self.headers, json={**body, "current_password": "old-password"})
+        self.assertEqual(result.status_code, 200)
+        self.assertEqual(await login("old-password"), 401)
+        self.assertEqual(await login("new-password"), 200)
+        reset = {"password": "admin-password"}
+        self.assertEqual((await self.client.post(admin_path, headers=self.headers, json=reset)).status_code, 401)
+        self.assertEqual((await self.client.post(admin_path, headers=admin, json={"password": "short"})).status_code, 400)
+        self.assertEqual((await self.client.post(f"/api/admin/users/{self.other_uid}/password",
+            headers=admin, json=reset)).status_code, 409)
+        self.assertEqual((await self.client.post(admin_path, headers=admin, json=reset)).status_code, 200)
+        self.assertEqual(await login("new-password"), 401)
+        self.assertEqual(await login("admin-password"), 200)
+        self.assertEqual((await self.client.post(path, headers=self.other_headers, json=body)).status_code, 200)
+
     async def test_cloud_route_requires_key_and_persists_independently(self):
         from pydantic import SecretStr
         admin = {"X-Admin-Token": settings.ADMIN_TOKEN}

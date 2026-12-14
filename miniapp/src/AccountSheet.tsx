@@ -58,6 +58,52 @@ const PROVIDER_LABEL: Record<string, string> = {
 // возобновляем poll, если юзер вернулся из Telegram.
 const PENDING_TG_KEY = "englishbot_tg_link_pending";
 
+function ChangePassword() {
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const submit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (busy) return;
+    const fields = new FormData(event.currentTarget);
+    const password = String(fields.get("password"));
+    if (password !== fields.get("repeat")) {
+      setMessage("Новые пароли не совпадают.");
+      return;
+    }
+    setBusy(true);
+    setMessage("");
+    try {
+      const result = await setPassword(password, undefined, String(fields.get("current")));
+      if (result.ok) {
+        setEditing(false);
+        setMessage("Пароль изменён. При следующем входе используй новый пароль.");
+      } else {
+        setMessage(result.error === "wrong_current_password" ? "Неверный текущий пароль." :
+          "Не удалось изменить пароль. Проверь данные и попробуй снова.");
+      }
+    } catch {
+      setMessage("Проверь подключение к интернету и попробуй снова.");
+    } finally { setBusy(false); }
+  };
+  return <div className="acc-link-block">
+    {editing ? <form className="acc-pwd-form" onSubmit={submit}>
+      <div className="acc-link-title">Смена пароля</div>
+      <input className="login-input" type="password" name="current" required autoComplete="current-password"
+        aria-label="Текущий пароль" placeholder="Текущий пароль" />
+      <input className="login-input" type="password" name="password" required minLength={8} maxLength={128}
+        autoComplete="new-password" aria-label="Новый пароль" placeholder="Новый пароль (от 8 символов)" />
+      <input className="login-input" type="password" name="repeat" required maxLength={128}
+        autoComplete="new-password" aria-label="Повтори новый пароль" placeholder="Повтори новый пароль" />
+      <button className="btn btn--primary" disabled={busy}>{busy ? "Сохраняем…" : "Сохранить пароль"}</button>
+      <button type="button" className="btn btn--ghost" disabled={busy}
+        onClick={() => { setEditing(false); setMessage(""); }}>Отмена</button>
+    </form> : <button className="btn btn--ghost acc-link-btn" type="button"
+      onClick={() => { setEditing(true); setMessage(""); }}>Сменить пароль</button>}
+    {message && <p role="status" className="acc-msg">{message}</p>}
+  </div>;
+}
+
 export function AccountSheet({ onClose, onLoggedOut, onOpenSubscribe, onOpenTutorial, embedded = false }: Props) {
   const [me, setMe] = useState<MeInfo | null>(null);
   const [loading, setLoading] = useState(true);
@@ -419,6 +465,8 @@ export function AccountSheet({ onClose, onLoggedOut, onOpenSubscribe, onOpenTuto
                   );
                 })}
               </div>
+
+              {hasNative && <ChangePassword />}
 
               {!hasTelegram && !inTelegram && (
                 tgPending ? (
