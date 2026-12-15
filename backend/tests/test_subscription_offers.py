@@ -20,7 +20,7 @@ from app.db.models import Organization, OrgMember, Payment, PromoCode, Session, 
 from app.db.repo import utcnow
 from app.main import app
 from app.learning_models import LearningProfile
-from app.db.models import RecurringSubscription
+from app.db.models import RecurringSubscription, PromoActivation
 
 URL = os.environ.get("TEST_DATABASE_URL", "")
 SAFE = bool(URL and make_url(URL).host in {"localhost", "127.0.0.1"} and (make_url(URL).database or "").endswith("_test"))
@@ -407,12 +407,55 @@ class SubscriptionOfferTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual([r["count"] for r in data["reasons"][:2]],[1,1])
         self.assertEqual(sum(r["shown"] for r in data["daily"]),2)
 
-    async def test_retired_discounts_are_rejected_even_when_admin_left_them_active(self):
-        for code in ("SALE20","OLD50"):
-            check=await self.client.get("/api/payments/promo/check",params={"code":code},headers=self.headers)
+    async def test_disabled_promo_rejected_even_when_previously_valid(self):
+        for code in ("SALE20", "OLD50"):
+            async with db_session() as session:
+                await Repo(session).set_promo_active(code, False)
+            check = await self.client.get("/api/payments/promo/check", params={"code":code}, headers=self.headers)
             self.assertFalse(check.json()["valid"])
-            response=await self.client.post("/api/payments/create",headers=self.headers,json={"plan":"monthly","promo_code":code})
-            self.assertEqual(response.status_code,400,response.text)
+            response = await self.checkout(plan="monthly", promo_code=code)
+            self.assertEqual(response.json()["detail"], "promo_invalid")
+
+    async def test_repeat_manual_discount_and_full_price_automatic_renewal(self):
+        confirmed = {"metadata":{"recurring_setup":"1"},
+                     "payment_method":{"id":"saved-test","saved":True,"type":"bank_card"}}
+        code = "OLD50"
+        async with db_session() as session:
+            before = (await session.get(PromoCode, code)).used_count
+        try:
+            for _ in range(2):
+                check = await self.client.get("/api/payments/promo/check", params={"code":" old50 "}, headers=self.headers)
+                self.assertEqual(check.json(), {"valid":True,"discount_percent":50,"already_used":False})
+                with patch.object(payment_routes.yk, "create_payment", AsyncMock(return_value=self.provider())) as create:
+                    response = await self.checkout(plan="monthly", promo_code=" old50 ")
+                self.assertEqual(response.status_code, 200, response.text)
+                self.assertEqual(create.await_args.kwargs["amount_rub"], 500)
+                pid = response.json()["payment_id"]
+                async with db_session() as session:
+                    repo = Repo(session)
+                    for _ in range(2):
+                        await repo.credit_subscription_for_payment(pid)
+                        await recurring.after_credit(repo, await session.get(Payment, pid), confirmed)
+                    sub = await session.scalar(select(RecurringSubscription).where(RecurringSubscription.user_id == self.uid))
+                    self.assertEqual(sub.amount_rub, 999)
+                    sid, due = sub.id, sub.next_charge_at
+            with patch.object(recurring, "dispatch"), patch.object(recurring, "utcnow", return_value=due), \
+                    patch("app.db.repo.utcnow", return_value=due), \
+                    patch.object(recurring.yk, "create_recurring_payment", AsyncMock(return_value=(
+                        {"id":uuid4().hex,"status":"succeeded"}, 200))) as charge:
+                self.assertTrue(await recurring._claim(sid))
+                self.assertEqual(await recurring.charge_one(sid), "succeeded")
+                self.assertEqual(charge.await_args.kwargs["amount_rub"], 999)
+            async with db_session() as session:
+                self.assertEqual((await session.get(PromoCode, code)).used_count, before + 2)
+                self.assertEqual(await session.scalar(select(func.count()).select_from(PromoActivation)
+                    .where(PromoActivation.user_id == self.uid)), 2)
+                payment = await session.scalar(select(Payment).where(Payment.recurring_subscription_id == sid))
+                self.assertIsNone(payment.promo_code)
+        finally:
+            async with db_session() as session:
+                await session.execute(delete(PromoActivation).where(PromoActivation.user_id == self.uid))
+                await session.execute(update(PromoCode).where(PromoCode.code == code).values(used_count=before))
 
     async def checkout(self, **extra):
         return await self.client.post("/api/payments/create",headers=self.headers,json={

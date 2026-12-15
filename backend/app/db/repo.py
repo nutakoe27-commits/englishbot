@@ -1268,7 +1268,7 @@ class Repo:
         """Подтверждение оплаты по webhook'у: продлеваем подписку и метим
         payment status='succeeded'. Идемпотентно: если уже succeeded — return True
         без изменений."""
-        payment = await self.find_payment_by_id(payment_id)
+        payment = await self.find_payment_by_id(payment_id, lock=True)
         if payment is None:
             return False
         if payment.status == "succeeded":
@@ -1320,28 +1320,12 @@ class Repo:
         )
         return res.scalar_one_or_none()
 
-    async def promo_used_by_user(self, code: str, user_id: int) -> bool:
-        """Есть ли успешная активация этого промокода у юзера (правило
-        «1 раз на юзера»)."""
-        from .models import PromoActivation
-        res = await self.s.execute(
-            select(func.count()).select_from(PromoActivation).where(
-                PromoActivation.code == code.strip().upper(),
-                PromoActivation.user_id == user_id,
-            )
-        )
-        return int(res.scalar() or 0) > 0
-
     async def record_promo_activation(
-        self, *, code: str, user_id: int, payment_id: Optional[int], discount_percent: int,
+        self, *, code: str, user_id: int, payment_id: int, discount_percent: int,
     ) -> None:
-        """Записать активацию (идемпотентно через UNIQUE(code,user_id)) +
-        инкремент used_count."""
+        """One activation per successful payment, under the payment row lock."""
         from .models import PromoActivation, PromoCode
         code = code.strip().upper()
-        # Уже активировал? — ничего не делаем.
-        if await self.promo_used_by_user(code, user_id):
-            return
         self.s.add(PromoActivation(
             code=code, user_id=user_id, payment_id=payment_id,
             discount_percent=discount_percent, created_at=utcnow(),

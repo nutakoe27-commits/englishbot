@@ -118,49 +118,33 @@ export function SubscribeScreen({ onClose, onPaid, initialReturnPaymentId, initi
     return () => { cancelled = true; };
   }, [returnPaymentId, returnStatus, onPaid]);
 
-  const applyPromo = useCallback(async () => {
-    const code = promoInput.trim().toUpperCase();
-    if (!code || promoBusy) return;
-    setPromoBusy(true); setPromoMsg("");
+  // Одинаковая проверка для ручного ввода и ссылки с промокодом.
+  const applyPromo = useCallback(async (code: string, alive = () => true) => {
+    if (!code) return;
+    setPromoBusy(true);
+    setPromoApplied(null);
+    setPromoMsg("");
+    setError("");
     try {
       const r = await checkPromo(code);
+      if (!alive()) return;
       if (!r) { setPromoMsg("Не удалось проверить промокод."); return; }
-      if (r.already_used) { setPromoApplied(null); setPromoMsg("Этот промокод ты уже использовал."); return; }
-      if (!r.valid) { setPromoApplied(null); setPromoMsg("Промокод недействителен."); return; }
+      if (!r.valid) { setPromoMsg("Промокод недействителен."); return; }
       setPromoApplied({ code, pct: r.discount_percent });
-      setPromoMsg(`Скидка ${r.discount_percent}% применена к месяцу, году и двум годам. Неделя за 1 ₽ — без промокода.`);
-    } finally { setPromoBusy(false); }
-  }, [promoInput, promoBusy]);
+      setPromoMsg(`Скидка ${r.discount_percent}% на эту оплату. Автопродление — по полной цене. При ручном продлении код можно ввести снова. Неделя за 1 ₽ — без промокода.`);
+    } finally {
+      if (alive()) setPromoBusy(false);
+    }
+  }, []);
 
-  // Авто-применение промокода из deep-link скидки (?promo=SALE20). Один раз
-  // на старте: проверяем код, и если валиден и ещё не использован — сразу
-  // показываем цены со скидкой, юзеру остаётся только выбрать тариф.
   useEffect(() => {
     const code = (initialPromoCode || "").trim().toUpperCase();
     if (!code) return;
     let alive = true;
     setPromoInput(code);
-    setPromoBusy(true);
-    void (async () => {
-      try {
-        const r = await checkPromo(code);
-        if (!alive || !r) return;
-        if (r.already_used) {
-          setPromoMsg("Этот промокод ты уже использовал.");
-          return;
-        }
-        if (!r.valid) {
-          setPromoMsg("Промокод недействителен.");
-          return;
-        }
-        setPromoApplied({ code, pct: r.discount_percent });
-        setPromoMsg(`Скидка ${r.discount_percent}% применена к месяцу, году и двум годам. Неделя за 1 ₽ — без промокода.`);
-      } finally {
-        if (alive) setPromoBusy(false);
-      }
-    })();
+    void applyPromo(code, () => alive);
     return () => { alive = false; };
-  }, [initialPromoCode]);
+  }, [initialPromoCode, applyPromo]);
 
   const _discounted = useCallback((amount: number): number => {
     if (!promoApplied) return amount;
@@ -168,7 +152,7 @@ export function SubscribeScreen({ onClose, onPaid, initialReturnPaymentId, initi
   }, [promoApplied]);
 
   const launchPayment = useCallback(async (planKey: Plan["key"], emailOverride?: string) => {
-    if (busy) return;
+    if (busy || promoBusy) return;
     setBusy(planKey); setError("");
     const planInfo = plans.find((p) => p.key === planKey);
     ymReachGoal("subscribe_plan_clicked", {
@@ -193,7 +177,7 @@ export function SubscribeScreen({ onClose, onPaid, initialReturnPaymentId, initi
         setError("Этот промокод ты уже использовал.");
       } else if (r.error === "promo_invalid") {
         setPromoApplied(null);
-        setError("Промокод недействителен.");
+        setPromoMsg("Промокод недействителен.");
       } else if (r.error === "plan_already_used") {
         setError("Неделя за 1 ₽ доступна только при первом подключении. Выбери другой тариф.");
         void listPlans().then(setPlans);
@@ -210,7 +194,7 @@ export function SubscribeScreen({ onClose, onPaid, initialReturnPaymentId, initi
         setError("Не получилось создать платёж. Попробуй ещё раз.");
       }
     } finally { setBusy(null); }
-  }, [busy, plans, promoApplied]);
+  }, [busy, plans, promoApplied, promoBusy]);
 
   const submitEmail = (e: React.FormEvent) => {
     e.preventDefault();
@@ -333,16 +317,23 @@ export function SubscribeScreen({ onClose, onPaid, initialReturnPaymentId, initi
                   type="text"
                   placeholder="Промокод (если есть)"
                   value={promoInput}
-                  onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                  onChange={(e) => {
+                    setPromoInput(e.target.value.toUpperCase());
+                    setPromoApplied(null);
+                    setPromoMsg("");
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") void applyPromo(promoInput.trim().toUpperCase());
+                  }}
                   maxLength={32}
                   style={{ textTransform: "uppercase", margin: 0 }}
-                  disabled={promoBusy}
+                  disabled={promoBusy || !!busy}
                 />
                 <Button
                   type="button"
                   variant="secondary"
-                  onClick={() => void applyPromo()}
-                  disabled={promoBusy || !promoInput.trim()}
+                  onClick={() => void applyPromo(promoInput.trim().toUpperCase())}
+                  disabled={promoBusy || !!busy || !promoInput.trim()}
                 >
                   {promoBusy ? "…" : "Применить"}
                 </Button>
@@ -367,7 +358,7 @@ export function SubscribeScreen({ onClose, onPaid, initialReturnPaymentId, initi
                       type="button"
                       className={`sub-plan-v2 ${isRecommended ? "is-recommended" : ""}`}
                       onClick={() => void launchPayment(p.key)}
-                      disabled={!!busy}
+                      disabled={!!busy || promoBusy}
                     >
                       <div className="sub-plan-v2__head">
                         <span className="sub-plan-v2__title">{p.title}</span>
@@ -376,10 +367,10 @@ export function SubscribeScreen({ onClose, onPaid, initialReturnPaymentId, initi
                       <div className="sub-plan-v2__price">
                         {hasDiscount && <s className="sub-plan-v2__old">{p.amount_rub} ₽</s>}
                         {finalPrice} ₽
-                        {!!p.saving_pct && <span className="sub-plan-v2__save">−{p.saving_pct}%</span>}
+                        {hasDiscount ? <span className="sub-plan-v2__save">−{promoApplied?.pct}%</span> : !!p.saving_pct && <span className="sub-plan-v2__save">−{p.saving_pct}%</span>}
                       </div>
                       <div className="sub-plan-v2__days">{p.days} {_daysWord(p.days)}</div>
-                      {!!p.saving_rub && !!p.per_month_rub && (
+                      {!hasDiscount && !!p.saving_rub && !!p.per_month_rub && (
                         <div className="sub-plan-v2__benefit">
                           {_rub(p.per_month_rub)} в месяц вместо {_rub(monthlyPrice)} ·
                           экономия <b>{_rub(p.saving_rub)}</b> за {p.months === 24 ? "2 года" : "год"}
@@ -390,7 +381,7 @@ export function SubscribeScreen({ onClose, onPaid, initialReturnPaymentId, initi
                         <div className="sub-plan-v2__note sub-plan-v2__renew">
                           {p.key === "trial7"
                             ? `Через ${p.days} ${_daysWord(p.days)} — подписка на месяц: ${p.renew_amount_rub ?? monthlyPrice} ₽ каждые ${p.renew_days ?? 30} дней, продлевается автоматически.`
-                            : `Продлевается автоматически: ${p.amount_rub} ₽ каждые ${p.days} ${_daysWord(p.days)}${hasDiscount ? ", скидка — на первую оплату" : ""}.`}
+                            : `Продлевается автоматически: ${p.amount_rub} ₽ каждые ${p.days} ${_daysWord(p.days)}${hasDiscount ? ", скидка — только на эту оплату" : ""}.`}
                           {" "}При неудачной оплате повторяем попытку раз в сутки. Отменить можно в профиле.
                         </div>
                       )}

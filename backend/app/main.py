@@ -1069,6 +1069,9 @@ async def _backfill_achievements_on_startup() -> None:
 # Гарантируем существование промокода скидки (для рассылки не-подписчикам).
 @app.on_event("startup")
 async def _ensure_discount_promo_on_startup() -> None:
+    # Retired campaigns are managed only through explicit admin actions.
+    if settings.DISCOUNT_PROMO_CODE.strip().upper() in {"SALE20", "OLD50"}:
+        return
     if not settings.DATABASE_URL:
         return
     try:

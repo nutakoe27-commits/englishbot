@@ -23,6 +23,7 @@ from sqlalchemy import (
     String,
     Text,
     Time,
+    UniqueConstraint,
 )
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
@@ -269,6 +270,7 @@ class PromoCode(Base):
 
 class PromoActivation(Base):
     __tablename__ = "promo_activations"
+    __table_args__ = (UniqueConstraint("payment_id", name="uq_promo_payment"),)
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     code: Mapped[str] = mapped_column(String(32), nullable=False)

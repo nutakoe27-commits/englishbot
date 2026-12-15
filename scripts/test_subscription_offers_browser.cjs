@@ -65,7 +65,7 @@ async function fixture(t, {width=390,height=844,dark=false,eligible=true,onboard
     if(u.pathname==='/api/push/key') return json({enabled:false});
     if(u.pathname==='/api/payments/plans') return json({plans:[
       {key:'trial7',title:'7 дней за 1 ₽',days:7,amount_rub:1,recurring:true,renew_amount_rub:999,renew_days:30},
-      {key:'monthly',title:'Подписка на месяц',days:30,amount_rub:999,recurring:false},
+      {key:'monthly',title:'Подписка на месяц',days:30,amount_rub:999,recurring:true},
       {key:'yearly',title:'Подписка на год',days:365,amount_rub:7999,recurring:false},
       {key:'twoyear',title:'Подписка на 2 года',days:730,amount_rub:14999,recurring:false},
     ]});
@@ -286,4 +286,35 @@ for(const width of [390,1440])test(`new campaign analytics fits ${width}`,async 
 });
 test('admin empty state is clear',async t=>{
  const f=await fixture(t,{admin:true,empty:true});await f.page.getByText('Пока никто не ответил на вопрос.').waitFor();
+});
+
+test('manual promo checkout leaves the introductory week unchanged', async t => {
+  const {page, calls} = await fixture(t, {recentlyDismissed:true, width:320});
+  await openProfilePlans(page);
+  await page.getByText('У меня есть промокод').click();
+  const input = page.locator('.sub-promo input');
+  await input.fill(' old50 ');
+  await input.press('Enter');
+  await page.locator('.sub-promo-ok').waitFor();
+  assert.match(await page.locator('.sub-promo-ok').innerText(), /Автопродление — по полной цене/);
+  const plans = page.locator('.sub-plan-v2');
+  assert.equal(await plans.first().locator('.sub-plan-v2__price').innerText(), '1 ₽');
+  assert.match(await plans.nth(1).innerText(), /500 ₽/);
+  assert.match(await plans.nth(1).innerText(), /999 ₽ каждые 30 дней/);
+  assert(await input.evaluate(el => el.parentNode.scrollWidth <= el.parentNode.clientWidth));
+  await input.fill('other');
+  assert.equal(await page.locator('.sub-promo-ok').count(), 0);
+  await page.locator('.sub-promo button').click();
+  await page.locator('.sub-promo-ok').waitFor();
+  assert.match(await plans.nth(1).innerText(), /799 ₽/);
+  await plans.nth(1).click();
+  await page.waitForURL('**payment_id=123**');
+  assert.deepEqual(calls.find(c=>c.path==='/api/payments/create').body,{plan:'monthly',promo_code:'OTHER'});
+});
+
+test('promo deep link opens discounted catalogue before first subscription', async t => {
+  const {page} = await fixture(t, {url:'/?app=1&promo=OLD50'});
+  await page.locator('.sub-promo-ok').waitFor();
+  assert.match(await page.locator('.sub-plan-v2').nth(1).innerText(), /500 ₽/);
+  assert.equal(await offer(page).count(),0);
 });

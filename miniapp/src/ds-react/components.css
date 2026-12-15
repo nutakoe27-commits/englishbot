@@ -651,7 +651,7 @@
   gap: 8px;
   align-items: stretch;
 }
-.sub-promo .sub-input { flex: 1; }
+.sub-promo .sub-input { flex: 1; min-width: 0; }
 .sub-promo-ok {
   font-size: 13px;
   color: var(--accent-deep);

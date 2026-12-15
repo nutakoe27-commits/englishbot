@@ -444,7 +444,7 @@ function TabShell({
     try { localStorage.removeItem(PAY_INTENT_KEY); } catch { /* private mode */ }
   }, []);
   const [onboardingManual, setOnboardingManual] = useState<boolean>(false);
-  const [subscriptionCatalog, setSubscriptionCatalog] = useState(false);
+  const [subscriptionCatalog, setSubscriptionCatalog] = useState(!!initialPromo?.trim());
   const [subscriptionPromo] = useState(initialPromo);
   const [skipEntryOffer] = useState(() => subscribeOpen || !!initialSchool
     || new URLSearchParams(window.location.search).has("payment_id"));

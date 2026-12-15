@@ -250,19 +250,18 @@ async def promo_check(
     _require_db()
     from .db import Repo
     norm = (code or "").strip().upper()
-    if not norm or norm in ("SALE20", "OLD50"):
+    if not norm:
         return {"valid": False, "discount_percent": 0, "already_used": False}
     async with db_session() as session:
         repo = Repo(session)
-        user = await auth_lib.resolve_user(repo, authorization=authorization)
+        await auth_lib.resolve_user(repo, authorization=authorization)
         promo = await repo.get_promo(norm)
         if not promo or not promo.active:
             return {"valid": False, "discount_percent": 0, "already_used": False}
-        used = await repo.promo_used_by_user(norm, user.id)
         return {
-            "valid": not used,
+            "valid": True,
             "discount_percent": int(promo.discount_percent),
-            "already_used": used,
+            "already_used": False,  # Compatibility with older clients.
         }
 
 
@@ -300,14 +299,12 @@ async def create_payment(
         if plan in ONE_TIME_PLANS and await repo.has_used_plan(user.id, plan):
             raise HTTPException(status.HTTP_400_BAD_REQUEST, "plan_already_used")
 
-        # Промокод: валидируем, проверяем «1 раз на юзера», применяем скидку.
+        # Скидка относится только к этой ручной оплате.
         if body.promo_code:
             promo_code_norm = body.promo_code.strip().upper()
             promo = await repo.get_promo(promo_code_norm)
-            if promo_code_norm in ("SALE20", "OLD50") or not promo or not promo.active:
+            if not promo or not promo.active:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, "promo_invalid")
-            if await repo.promo_used_by_user(promo_code_norm, user.id):
-                raise HTTPException(status.HTTP_400_BAD_REQUEST, "promo_already_used")
             promo_pct = int(promo.discount_percent)
             # Match the price shown by SubscribeScreen (Math.round), including
             # half-ruble results introduced by OLD50 and custom plan prices.
