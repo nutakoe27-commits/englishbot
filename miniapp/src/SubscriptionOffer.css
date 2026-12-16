@@ -69,3 +69,31 @@
   .retention-dialog--offer .retention-actions { margin-top: 14px; gap: 4px; }
   .retention-dialog--offer .retention-fineprint { margin: 4px 0; line-height: 1.45; }
 }
+
+.followup-art {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  padding: 14px 18px; margin-top: 14px; border-radius: 18px;
+  color: #31492f; background: #e0ead1;
+}
+.retention-dialog--annual .followup-art { background: #fae4cd; color: #613c2b; }
+.followup-art strong {
+  display: block; font: 500 clamp(35px, 12.5vw, 56px)/1.1 "Source Serif 4", Georgia, serif;
+  letter-spacing: -1.8px; white-space: nowrap;
+}
+.followup-art span { display: block; margin-top: 3px; font-size: 15px; font-weight: 600; }
+.followup-art svg { width: 38%; height: auto; max-width: 108px; }
+.retention-description b { color: var(--text); }
+.retention-dialog:is(.retention-dialog--annual, .retention-dialog--retry) .retention-actions { margin-top: 8px; }
+.retention-dialog:is(.retention-dialog--annual, .retention-dialog--retry) .retention-fineprint { font-size: 13px; line-height: 1.5; }
+@media (max-height: 650px) {
+  .retention-dialog:is(.retention-dialog--annual, .retention-dialog--retry) {
+    padding: 21px 16px 12px;
+    .retention-header { margin-top: 0; }
+    .followup-art { margin-top: 4px; padding: 8px 14px; }
+    .followup-art svg { height: 64px; }
+    h2 { font-size: 24px; margin: 10px 0 6px; }
+    .retention-description { font-size: 13px; line-height: 1.4; }
+    .retention-actions { gap: 3px; }
+    .retention-fineprint { font-size: 12px; line-height: 1.4; margin: 0 0 6px; }
+  }
+}

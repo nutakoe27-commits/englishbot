@@ -361,8 +361,8 @@ interface CreatePaymentResult {
 }
 
 export async function createPayment(
-  plan: Plan["key"], email?: string, promo_code?: string,
-  terms?: { recurring_consent: boolean; renew_amount_rub: number },
+  plan: Plan["key"] | "survey_year", email?: string, promo_code?: string,
+  terms?: { recurring_consent: boolean; renew_amount_rub: number; offer_impression_id?: string },
 ): Promise<CreatePaymentResult> {
   try {
     const res = await _postJson("/api/payments/create", { plan, email, promo_code, ...terms });

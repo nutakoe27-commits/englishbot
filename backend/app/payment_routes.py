@@ -62,10 +62,14 @@ def _plan_catalog() -> dict[str, dict]:
 ONE_TIME_PLANS = ("trial7",)
 
 
+SURVEY_YEAR_RUB = 2999
+
+
 class _CreatePaymentIn(BaseModel):
     plan: str                          # trial7 | monthly | yearly | twoyear
     email: Optional[str] = None        # для 54-ФЗ чека, если у юзера ещё нет
     promo_code: Optional[str] = None   # промокод для скидки (опционально)
+    offer_impression_id: Optional[str] = None
     recurring_consent: bool = False
     renew_amount_rub: Optional[int] = None
 
@@ -167,7 +171,7 @@ async def intro_eligible(repo, user):
     return used is None
 
 
-async def create_intro_payment(body, authorization):
+async def create_offer_payment(body, authorization, *, annual: bool):
     """Reserve one checkout per account; retries reuse the exact provider payload."""
     from datetime import timedelta
     from sqlalchemy import select
@@ -181,15 +185,33 @@ async def create_intro_payment(body, authorization):
         raise HTTPException(400, 'recurring_consent_required')
     if body.promo_code:
         raise HTTPException(400, 'intro_promo_not_allowed')
+    plan = 'yearly' if annual else 'trial7'
+    price, days = (SURVEY_YEAR_RUB, 365) if annual else (1, 7)
+    description = "English Tutor: 365 дней за 2 999 ₽" if annual else "English Tutor: 7 дней за 1 ₽"
     async with db_session() as session:
         repo = Repo(session)
         user = await auth_lib.resolve_user(repo, authorization=authorization)
         user = await session.get(User, user.id, with_for_update=True, populate_existing=True)
-        if not await intro_eligible(repo, user):
+        if annual:
+            from .db.models import SubscriptionOfferState, SubscriptionOfferImpression
+            from .subscription_offers import CAMPAIGN
+            state = await session.get(SubscriptionOfferState, user.id, with_for_update=True)
+            if (not state or not state.answered_at or state.reason_code != "price"
+                    or not body.offer_impression_id or state.answer_impression_id != body.offer_impression_id
+                    or user.is_blocked or await repo.has_full_access(user)):
+                raise HTTPException(403, "offer_unavailable")
+            impression = await session.get(SubscriptionOfferImpression, state.answer_impression_id)
+            if not impression or impression.user_id != user.id or impression.campaign != CAMPAIGN:
+                raise HTTPException(403, "offer_unavailable")
+        elif not await intro_eligible(repo, user):
             raise HTTPException(400, 'plan_already_used')
         payment = await session.scalar(select(Payment).where(Payment.user_id == user.id,
-            Payment.plan == 'trial7', Payment.status == 'pending').order_by(Payment.id.desc()).limit(1).with_for_update())
+            Payment.plan == plan, Payment.status.in_(("pending", "succeeded", "refunded")),
+            Payment.checkout_data["offer"].as_string() == "survey_year" if annual else Payment.status == "pending"
+        ).order_by(Payment.id.desc()).limit(1).with_for_update())
         if payment:
+            if payment.status != "pending":
+                raise HTTPException(409, "plan_already_used")
             data = payment.checkout_data or {}
             if not data.get('request'):
                 raise HTTPException(409, 'payment_pending')
@@ -202,7 +224,7 @@ async def create_intro_payment(body, authorization):
             if payment.created_at < utcnow() - timedelta(hours=23):
                 raise HTTPException(409, 'payment_pending')
         else:
-            amount = int(_plan_catalog()['monthly']['amount_rub'])
+            amount = SURVEY_YEAR_RUB if annual else int(_plan_catalog()['monthly']['amount_rub'])
             if amount <= 0 or body.renew_amount_rub != amount:
                 raise HTTPException(409, 'renewal_price_changed')
             email = (body.email or '').strip() or user.email
@@ -213,15 +235,17 @@ async def create_intro_payment(body, authorization):
             if email and not user.email:
                 user.email = email
             import secrets
-            payment = await repo.create_pending_payment(user_id=user.id, plan='trial7', amount_rub=1,
-                days_granted=7, provider_payment_id='tmp_' + secrets.token_urlsafe(16), notes='intro_week: explicit recurring consent')
+            payment = await repo.create_pending_payment(user_id=user.id, plan=plan, amount_rub=price,
+                days_granted=days, provider_payment_id='tmp_' + secrets.token_urlsafe(16), notes='survey_year' if annual else 'intro_week: explicit recurring consent')
             await session.flush()
-            data = {'renew_amount_rub': amount, 'renew_days': 30, 'consented_at': utcnow().isoformat(),
-                'request': dict(amount_rub=1, description='English Tutor: 7 дней за 1 ₽',
+            data = {'renew_amount_rub': amount, 'renew_days': 365 if annual else 30, 'consented_at': utcnow().isoformat(),
+                'request': dict(amount_rub=price, description=description,
                     return_url=_return_url(payment.id),
-                    metadata={'user_id': str(user.id), 'plan': 'trial7', 'payment_id': str(payment.id),
+                    metadata={'user_id': str(user.id), 'plan': plan, 'payment_id': str(payment.id),
                         'recurring_setup': '1'}, customer_email=email,
                     save_payment_method=True, require_recurring=True, idempotence_key=f'intro-{payment.id}')}
+            if annual:
+                data.update(offer="survey_year", impression_id=impression.id)
             payment.checkout_data = data
         payment_id = int(payment.id)
         await session.commit()
@@ -272,8 +296,8 @@ async def create_payment(
     """Создать платёж в ЮKassa. Возвращает confirmation_url + локальный
     payment_id (для последующего опроса статуса)."""
     _require_db()
-    if (body.plan or '').strip().lower() == 'trial7':
-        return await create_intro_payment(body, authorization)
+    if body.plan.strip().lower() in ("trial7", "survey_year"):
+        return await create_offer_payment(body, authorization, annual=body.plan.strip().lower() == "survey_year")
     catalog = _plan_catalog()
     plan = (body.plan or "").strip().lower()
     if plan not in catalog:

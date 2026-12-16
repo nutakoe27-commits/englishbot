@@ -1166,6 +1166,34 @@ function AdminPasswordReset({ user }: { user: UserDetail }) {
   </div>;
 }
 
+function CancelAutopay({ user, onSaved }: { user: UserDetail; onSaved: (user: UserDetail) => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function cancel() {
+    setBusy(true);
+    setError("");
+    try {
+      onSaved(await api.cancelAutopay(user.id));
+    } catch {
+      setError("Не удалось подтвердить отключение. Проверьте статус и попробуйте снова.");
+    } finally { setBusy(false); }
+  }
+  return <div style={{ marginTop: 16 }}>
+    {!confirming ? <button style={S.btnSecondary} onClick={() => setConfirming(true)}>Отключить автоплатёж</button> :
+      <div style={{ border: "1px solid #e4c5ad", borderRadius: 14, padding: 16, maxWidth: 490 }}>
+        <strong>Отключить автоплатёж для пользователя №{user.id}?</strong>
+        <p style={{ ...S.muted, lineHeight: 1.55 }}>Карта будет отвязана. Новых списаний и повторных попыток не будет.
+          Оплаченный доступ сохранится. Для подключения понадобится новая оплата.</p>
+        <div style={{display:"flex", gap:10, flexWrap:"wrap"}}>
+          <button style={S.btnDanger} disabled={busy} onClick={cancel}>{busy ? "Отключаем…" : "Да, отключить"}</button>
+          <button style={S.btnSecondary} disabled={busy} onClick={() => {setConfirming(false); setError("");}}>Отмена</button>
+        </div>
+        {error && <p role="alert" style={S.erroror}>{error}</p>}
+      </div>}
+  </div>;
+}
+
 function UserPage({ id, onBack }: { id: number; onBack: () => void }) {
   const [u, setU] = useState<UserDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -1291,6 +1319,10 @@ function UserPage({ id, onBack }: { id: number; onBack: () => void }) {
             tone={u.reminder_enabled ? "success" : "muted"}
           />
         </div>
+        {u.auto_renew_enabled && <CancelAutopay key={u.id} user={u} onSaved={updated => {
+          setU(updated);
+          setMsg("Автоплатёж отключён. Карта отвязана.");
+        }} />}
       </div>
 
       {/* ── Рефералка ───────────────────── */}

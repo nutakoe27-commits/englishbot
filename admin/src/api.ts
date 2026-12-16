@@ -224,6 +224,8 @@ export const api = {
     request<UserBrief[]>(
       `/api/admin/users?q=${encodeURIComponent(q)}&limit=${limit}&offset=${offset}${hasSubscription === undefined ? "" : `&has_subscription=${hasSubscription}`}`,
     ),
+  cancelAutopay: (id: number) =>
+    request<UserDetail>(`/api/admin/users/${id}/cancel-autopay`, { method: "POST" }),
   resetPassword: (id: number, password: string) =>
     request<{ok: boolean}>(`/api/admin/users/${id}/password`, {
       method: "POST", body: JSON.stringify({password}),

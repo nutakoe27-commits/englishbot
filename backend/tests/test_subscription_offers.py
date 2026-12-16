@@ -306,6 +306,68 @@ class SubscriptionOfferTests(unittest.IsolatedAsyncioTestCase):
         await self.account(is_blocked=True)
         self.assertFalse((await self.claim())["show"])
 
+    async def test_admin_can_stop_renewals_and_preserve_paid_access(self):
+        sid = await self.due_subscription()
+        await self.account(subscription_until=utcnow()+timedelta(days=4))
+        url = f"/api/admin/users/{self.uid}/cancel-autopay"
+        self.assertIn((await self.client.post(url, headers=self.headers)).status_code, (401, 403))
+        for _ in range(2):
+            result = await self.client.post(url, headers=self.admin)
+            self.assertEqual(result.status_code, 200, result.text)
+            self.assertTrue(result.json()["has_subscription"])
+            self.assertFalse(result.json()["auto_renew_enabled"])
+        async with db_session() as session:
+            sub = await session.get(RecurringSubscription, sid)
+            self.assertEqual((sub.status, sub.payment_method_id), ("canceled", ""))
+            self.assertIsNotNone(sub.canceled_at)
+        self.assertFalse(await recurring._claim(sid))
+
+    async def test_uncertain_only_reoffers_unused_week(self):
+        self.assertTrue((await self.answer(await self.claim(), "uncertain"))["retry_intro"])
+        await self.payment(uid=self.other, plan="trial7", amount=1)
+        offer = await self.claim(trigger="access", headers=self.other_headers)
+        result = await self.answer(offer, "uncertain", headers=self.other_headers)
+        self.assertNotIn("retry_intro", result)
+
+    async def test_year_offer_requires_price_answer_and_renews_at_2999(self):
+        first = await self.claim()
+        terms = dict(plan="survey_year", offer_impression_id=first["impression_id"], renew_amount_rub=2999)
+        self.assertEqual((await self.checkout(**terms)).status_code, 403)
+        self.assertEqual((await self.answer(first, "price"))["annual_rub"], 2999)
+        self.assertEqual((await self.checkout(**dict(terms, offer_impression_id=str(uuid4())))).status_code, 403)
+        self.assertEqual((await self.checkout(**dict(terms, renew_amount_rub=1))).status_code, 409)
+        self.assertEqual((await self.checkout(**terms, promo_code="SALE20")).status_code, 400)
+        with patch.object(payment_routes.yk, "create_payment", AsyncMock(return_value=self.provider())) as create:
+            result = await self.checkout(**terms)
+            self.assertEqual(result.status_code, 200, result.text)
+            pid = result.json()["payment_id"]
+            self.assertEqual((await self.checkout(**terms)).json()["payment_id"], pid)
+            create.assert_awaited_once()
+            self.assertEqual(create.await_args.kwargs["amount_rub"], 2999)
+        confirmed = {"metadata":{"recurring_setup":"1"}, "payment_method":{"saved":True,"id":"saved","type":"bank_card"}}
+        async with db_session() as session:
+            repo = Repo(session)
+            await repo.credit_subscription_for_payment(pid)
+            payment = await session.get(Payment,pid)
+            self.assertEqual((payment.plan, payment.days_granted, payment.amount_rub), ("yearly",365,2999))
+            await recurring.after_credit(repo,payment,confirmed)
+            sub = await session.scalar(select(RecurringSubscription).where(RecurringSubscription.user_id==self.uid))
+            self.assertEqual((sub.amount_rub, sub.period_days), (2999,365))
+            due, sid = sub.next_charge_at, sub.id
+            self.assertEqual(due, (await session.get(User, self.uid)).subscription_until)
+        self.assertEqual(payment_routes._plan_catalog()["yearly"]["amount_rub"], 5999)
+        for _ in range(2):
+            with patch.object(recurring, "dispatch"), patch.object(recurring, "utcnow", return_value=due), \
+                    patch("app.db.repo.utcnow", return_value=due), \
+                    patch.object(recurring.yk, "create_recurring_payment", AsyncMock(return_value=(
+                        {"id":uuid4().hex,"status":"succeeded"}, 200))) as charge:
+                self.assertTrue(await recurring._claim(sid))
+                self.assertEqual(await recurring.charge_one(sid), "succeeded")
+                self.assertEqual(charge.await_args.kwargs["amount_rub"], 2999)
+            due += timedelta(days=365)
+        report = await self.client.get("/api/admin/subscription-offers", headers=self.admin)
+        self.assertEqual(report.json()["revenue_rub"], 2999)
+
     async def test_admin_filter_and_renewal_are_independent(self):
         marker = uuid4().hex
         async with db_session() as session:

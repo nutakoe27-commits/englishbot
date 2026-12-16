@@ -51,7 +51,7 @@ class ClaimRequest(OfferRequest):
 
 class EventRequest(OfferRequest):
     impression_id: UUID
-    action: Literal["declined", "closed", "checkout"]
+    action: Literal["declined", "closed", "checkout", "followup"]
 
 
 class AnswerRequest(OfferRequest):
@@ -155,7 +155,12 @@ async def event(body: EventRequest, authorization: Optional[str] = Header(None))
         user = await _locked_user(session, authorization, body.init_data)
         impression = await _owned_impression(session, user, body.impression_id)
         state = await _state(session, user.id)
-        if body.action == "checkout":
+        if body.action == "followup":
+            if not state or state.answer_impression_id != impression.id or state.reason_code not in ("price", "uncertain"):
+                raise HTTPException(409, "offer_unavailable")
+            impression.followup_clicked_at = impression.followup_clicked_at or utcnow()
+            impression.clicked_at = impression.clicked_at or utcnow()
+        elif body.action == "checkout":
             impression.initial_clicked_at = impression.initial_clicked_at or utcnow()
             impression.clicked_at = impression.clicked_at or utcnow()
         elif not state or not state.answered_at:
@@ -177,7 +182,14 @@ async def answer(body: AnswerRequest, authorization: Optional[str] = Header(None
             state.reason_code = body.reason
             state.answered_at = utcnow()
             state.answer_impression_id = impression.id
-        return {"ok": True, "reason": state.reason_code}
+        result = {"ok": True, "reason": state.reason_code}
+        if state.answer_impression_id == impression.id and impression.campaign == CAMPAIGN:
+            from .payment_routes import SURVEY_YEAR_RUB, intro_eligible
+            if state.reason_code == "price":
+                result["annual_rub"] = SURVEY_YEAR_RUB
+            elif state.reason_code == "uncertain" and await intro_eligible(Repo(session), user):
+                result["retry_intro"] = True
+        return result
 
 
 @admin_router.get("")
@@ -199,11 +211,13 @@ async def analytics(days: int = Query(30, ge=1, le=365)):
             .where(Impression.campaign == CAMPAIGN, Impression.shown_at >= since).group_by(OfferState.reason_code))).all())
         total_answers = sum(number for _, number in answers)
         reason_counts = dict(answers)
-        # Attribute introductory purchases created after a new-campaign impression.
+        # Count only the initial week or survey year, excluding renewals.
         viewed = select(Impression.id).where(Impression.user_id == Payment.user_id,
             Impression.campaign == CAMPAIGN, Impression.shown_at >= since, Impression.payment_cursor < Payment.id).exists()
         payments = list((await session.execute(select(Payment.user_id, Payment.amount_rub, Payment.promo_code).where(
-            Payment.status == "succeeded", Payment.plan == "trial7", Payment.amount_rub == 1, Payment.checkout_data.is_not(None), Payment.amount_rub > 0,
+            Payment.status == "succeeded", Payment.checkout_data.is_not(None),
+            ((Payment.plan == "trial7") & (Payment.amount_rub == 1)) |
+            ((Payment.plan == "yearly") & (Payment.checkout_data["offer"].as_string() == "survey_year")),
             Payment.plan.not_in(("gift", "admin_grant", "referral", "org")), viewed))).all())
         paid_users = {uid for uid, _, _ in payments}
         recent = list((await session.execute(select(OfferState, User, Impression)

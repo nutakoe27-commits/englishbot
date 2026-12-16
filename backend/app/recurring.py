@@ -254,7 +254,7 @@ async def after_credit(repo, payment, confirmed: Optional[dict]) -> list[dict]:
         method_id, title = saved
         renew_plan, renew_amount, renew_days = terms
         intro = payment.checkout_data or {}
-        if payment.plan == "trial7" and intro.get("consented_at"):
+        if (payment.plan == "trial7" or intro.get("offer") == "survey_year") and intro.get("consented_at"):
             renew_amount, renew_days = int(intro["renew_amount_rub"]), int(intro["renew_days"])
         from .db.models import User
         email = (await repo.s.execute(select(User.email).where(User.id == user_id))).scalar_one_or_none()
@@ -644,19 +644,25 @@ async def cancel_recurring(authorization: Optional[str] = Header(None)) -> dict:
     async with db_session() as s:
         repo = Repo(s)
         user = await auth_lib.resolve_user(repo, authorization=authorization)
-        sub = await _get_sub(repo, user_id=int(user.id), lock=True)
-        if sub is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "no_recurring")
-        if sub.status in ("active", "canceled") and (sub.status == "active" or sub.payment_method_id):
-            now = utcnow()
-            sub.status = "canceled"
-            sub.canceled_at = sub.canceled_at or now
-            sub.locked_until = None
-            sub.payment_method_id = ""      # карта отвязана
-            sub.method_title = None
-            sub.updated_at = now
-            logger.info("[recurring] user_id=%s canceled subscription, card unlinked", user.id)
-        return _state(sub)
+        return await cancel_autopay(repo, int(user.id), source="profile")
+
+
+async def cancel_autopay(repo, user_id: int, *, source: str) -> dict:
+    """Serialize cancellation with payment submission and keep paid access."""
+    sub = await _get_sub(repo, user_id=user_id, lock=True)
+    if sub is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "no_recurring")
+    if sub.status in ("active", "canceled") and (sub.status == "active" or sub.payment_method_id):
+        now = utcnow()
+        sub.status = "canceled"
+        sub.canceled_at = sub.canceled_at or now
+        sub.locked_until = None
+        sub.payment_method_id = ""      # карта отвязана
+        sub.method_title = None
+        sub.updated_at = now
+        logger.info("[recurring] user_id=%s source=%s canceled subscription, card unlinked", user_id, source)
+    await repo.s.flush()
+    return _state(sub)
 
 
 @router.post("/resume")

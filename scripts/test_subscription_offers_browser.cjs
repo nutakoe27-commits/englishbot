@@ -32,7 +32,7 @@ function analytics(empty=false) {
   };
 }
 
-async function fixture(t, {width=390,height=844,dark=false,eligible=true,onboarding=false,url='/?app=1',admin=false,empty=false,legacyUuid=false,payIntent=false,failClaim=false,recentlyDismissed=false,paymentStatus='succeeded'}={}) {
+async function fixture(t, {width=390,height=844,dark=false,eligible=true,onboarding=false,url='/?app=1',admin=false,userDetail=false,empty=false,legacyUuid=false,payIntent=false,failClaim=false,recentlyDismissed=false,paymentStatus='succeeded'}={}) {
   const context = await browser.newContext({viewport:{width,height},serviceWorkers:'block'});
   t.after(async()=>{
     if(process.env.OFFERS_DEBUG) for(const page of context.pages()) console.log('DEBUG PAGE',await page.locator('body').innerText());
@@ -79,13 +79,19 @@ async function fixture(t, {width=390,height=844,dark=false,eligible=true,onboard
     if(u.pathname==='/api/subscription-offers/event') return json({ok:true});
     if(u.pathname==='/api/subscription-offers/answer') {
       if(state.failAnswer) return json({detail:'synthetic failure'},503);
-      state.answered=true;return json({ok:true,reason:body.reason});
+      state.answered=true;return json({ok:true,reason:body.reason,
+        annual_rub:body.reason==='price'?2999:undefined,retry_intro:body.reason==='uncertain'});
     }
     if(u.pathname==='/api/payments/create') {
       if(state.needEmail && !body.email) return json({detail:'email_required'},400);
       return json({payment_id:123,confirmation_url:BASE+'/?payment_id=123&app=1'});
     }
     if(u.pathname==='/api/payments/status') {state.paid=state.paymentStatus==='succeeded';return json({status:state.paymentStatus,plan:'trial7',amount_rub:1,days_granted:7});}
+    if(u.pathname==='/api/admin/users/123/referral') return json({invited_rewarded:0,invited_total:0,days_earned:0,code:'test'});
+    if(u.pathname==='/api/admin/users/123' || u.pathname==='/api/admin/users/123/cancel-autopay')
+      return json({id:123,first_name:'Александра',language_code:'ru',auth_providers:['native'],
+        email:'demo@example.com',created_at:'2026-11-01',subscription_until:'2027-12-15',
+        has_subscription:true,auto_renew_enabled:u.pathname.endsWith('/123'),minutes_by_mode:{},used_seconds_total:1800,used_seconds_today:300});
     if(u.pathname==='/api/admin/me') return json({ok:true});
     if(u.pathname==='/api/admin/subscription-offers') return state.failAdmin?json({detail:'Временная ошибка'},503):json({...analytics(empty),days:Number(u.searchParams.get('days'))});
     return json({});
@@ -94,7 +100,7 @@ async function fixture(t, {width=390,height=844,dark=false,eligible=true,onboard
   page.setDefaultTimeout(8000);
   const errors=[];page.on('pageerror',error=>errors.push(String(error)));
   t.after(()=>assert.deepEqual(errors,[],'no uncaught browser errors'));
-  await page.goto((admin?ADMIN:BASE)+(admin?'#/subscription-offers':url));
+  await page.goto((admin?ADMIN:BASE)+(userDetail?'#/user/123':admin?'#/subscription-offers':url));
   return {page,state,calls};
 }
 const offer = page=>page.getByRole('dialog',{name:'7 дней за 1 ₽'});
@@ -317,4 +323,41 @@ test('promo deep link opens discounted catalogue before first subscription', asy
   await page.locator('.sub-promo-ok').waitFor();
   assert.match(await page.locator('.sub-plan-v2').nth(1).innerText(), /500 ₽/);
   assert.equal(await offer(page).count(),0);
+});
+
+for(const reason of ['price','uncertain']) for(const width of [320,390,430]) test(`followup ${reason} at ${width}`,async t=>{
+  const {page,calls}=await fixture(t,{width,height:width===320?568:844,dark:width===430});
+  await offer(page).getByRole('button',{name:'Спасибо, не надо'}).click();
+  await survey(page).getByRole('button',{name:reasons.find(r=>r.code===reason).label}).click();
+  const annual=reason==='price';
+  const dialog=page.getByRole('dialog',{name:annual?'По цене чашки кофе':'Просто попробуйте'});
+  await dialog.waitFor();
+  await fit(page);
+  await shot(page,`followup-${reason}-${width}`);
+  assert.match(await dialog.innerText(),annual?/2\s999\s₽ автоматически каждые 365 дней/:/999 ₽ каждые 30 дней/);
+  if(width===320){
+    await dialog.getByText('Спасибо, не надо').click();
+    assert.equal(await page.getByRole('dialog').count(),0);
+    return;
+  }
+  await dialog.locator('button[type=submit]').click();
+  await page.waitForURL('**payment_id=123**');
+  const pay=calls.find(c=>c.path==='/api/payments/create').body;
+  assert.equal(pay.plan,annual?'survey_year':'trial7');
+  assert.equal(pay.renew_amount_rub,annual?2999:999);
+  if(annual) assert.equal(pay.offer_impression_id,calls.find(c=>c.path.endsWith('/answer')).body.impression_id);
+});
+test('admin autopay cancellation requires confirmation',async t=>{
+  const {page,calls}=await fixture(t,{admin:true,userDetail:true,width:1280,height:900});
+  const cancel=page.getByRole('button',{name:'Отключить автоплатёж',exact:true});
+  await cancel.click();
+  await page.waitForTimeout(200);
+  if(SHOTS) await page.screenshot({path:path.join(SHOTS,'admin-autopay.png')});
+  await page.getByRole('button',{name:'Отмена',exact:true}).first().click();
+  assert(!calls.some(c=>c.path.endsWith('/cancel-autopay')));
+  await cancel.click();
+  await page.getByRole('button',{name:'Да, отключить'}).click();
+  await page.getByText('Автоплатёж отключён. Карта отвязана.').waitFor();
+  assert.equal(await cancel.count(),0);
+  assert.equal(calls.filter(c=>c.path.endsWith('/cancel-autopay')).length,1);
 });

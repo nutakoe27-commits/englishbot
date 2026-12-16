@@ -28,7 +28,7 @@ export function SubscriptionOffersPage({ onUser }: { onUser: (id: number) => voi
         <option value={7}>7 дней</option><option value={30}>30 дней</option><option value={90}>90 дней</option><option value={365}>Год</option>
       </select></label>
     </div>
-    <p className="so-description">При первом подключении — 7 дней за 1 ₽ с ежемесячным продлением. После отказа — опрос без дополнительных скидок.
+    <p className="so-description">При первом подключении — 7 дней за 1 ₽ с ежемесячным продлением. После ответа на опрос можем повторно предложить неделю за 1 ₽ или год за 2 999 ₽.
       Повторный показ без ответа возможен через 24 часа; после ответа опрос больше не появляется.</p>
     {loading ? <div className="so-panel" role="status">Загружаем аналитику…</div>
       : error ? <div className="so-panel so-error" role="alert">{error}<button onClick={() => setReload(value => value + 1)}>Повторить</button></div>
@@ -39,8 +39,8 @@ export function SubscriptionOffersPage({ onUser }: { onUser: (id: number) => voi
             ["Открыли оплату", number(data.users_clicked), `${data.click_rate}% от увидевших предложение`],
             ["Ответили на вопрос", number(data.answers), `${data.answer_rate}% от увидевших предложение`],
             ["Закрытия окна", number(data.dismissals), `${number(data.declines)} переходов к вопросу`],
-            ["Оформили подписку", number(data.paid_users), "Неделя за 1 ₽ после показа предложения"],
-            ["Выручка", fmtRub(data.revenue_rub), "По успешным подключениям недели за 1 ₽"],
+            ["Оформили подписку", number(data.paid_users), "Неделя или специальный годовой тариф"],
+            ["Выручка", fmtRub(data.revenue_rub), "По обоим предложениям без продлений"],
           ].map(([title, value, note]) => <div className="so-stat" key={title}><span>{title}</span><strong>{value}</strong><small>{note}</small></div>)}
         </div>
         <div className="so-two-columns">
@@ -53,7 +53,7 @@ export function SubscriptionOffersPage({ onUser }: { onUser: (id: number) => voi
           </section>
           <section className="so-panel"><h3>Как работают предложения</h3><p>Оплаты учитываются, если созданы после показа окна.</p>
             <div className="so-promo"><div className="so-promo-title"><strong>7 дней за 1 ₽</strong><span>Первое подключение</span></div>
-              <p>После недели — автоматическое продление по месячному тарифу.</p>
+              <p>После недели — автоматическое продление по месячному тарифу. По специальному годовому предложению — 2 999 ₽ каждые 365 дней. Ниже суммарные показатели обоих предложений.</p>
               <dl><div><dt>Открыли оплату</dt><dd>{number(data.users_clicked)}</dd></div>
                 <div><dt>Оплатили</dt><dd>{number(data.paid_users)}</dd></div><div><dt>Выручка</dt><dd>{fmtRub(data.revenue_rub)}</dd></div></dl>
             </div>
@@ -81,7 +81,7 @@ export function SubscriptionOffersPage({ onUser }: { onUser: (id: number) => voi
             </tr>)}</tbody>
           </table></div>}
         </section>
-        <p className="so-footnote">Показы считаются при выдаче окна сервером. Учитываются первые оплаты недели за 1 ₽ после показа нового предложения. Старые скидочные кампании и последующие ежемесячные списания сюда не входят.</p>
+        <p className="so-footnote">Показы считаются при выдаче окна сервером. Учитываются подключения за 1 ₽ и 2 999 ₽ после показа. Старые скидочные кампании и автопродления сюда не входят.</p>
       </>}
   </div>;
 }

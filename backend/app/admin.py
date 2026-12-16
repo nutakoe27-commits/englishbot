@@ -489,6 +489,18 @@ async def user_detail(user_id: int) -> UserDetail:
         return await _user_to_detail(repo, u)
 
 
+@router.post("/users/{user_id}/cancel-autopay", dependencies=[Depends(require_admin_token)])
+async def admin_cancel_autopay(user_id: int) -> UserDetail:
+    from .recurring import cancel_autopay
+    async with db_session() as session:
+        repo = Repo(session)
+        user = await repo.get_user_by_id(user_id)
+        if user is None:
+            raise HTTPException(404, "Пользователь не найден")
+        await cancel_autopay(repo, user_id, source="admin")
+        return await _user_to_detail(repo, user)
+
+
 @router.post("/users/{user_id}/password", dependencies=[Depends(require_admin_token)])
 async def reset_user_password(user_id: int, req: PasswordResetRequest):
     from .auth import replace_password

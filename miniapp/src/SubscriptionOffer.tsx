@@ -47,7 +47,7 @@ export function requestSubscription(trigger: OfferTrigger = "access") {
 
 export function SubscriptionOffer({ enabled = true }: { enabled?: boolean }) {
   const [offer, setOffer] = useState<Offer | null>(null);
-  const [step, setStep] = useState<"offer" | "survey" | "closed">("offer");
+  const [step, setStep] = useState<"offer" | "survey" | "annual" | "retry" | "closed">("offer");
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [email, setEmail] = useState("");
@@ -112,7 +112,7 @@ export function SubscriptionOffer({ enabled = true }: { enabled?: boolean }) {
     };
   }, [enabled]);
 
-  const record = useCallback((action: "closed" | "declined" | "checkout") => {
+  const record = useCallback((action: "closed" | "declined" | "checkout" | "followup") => {
     if (offer) void request("/event", { impression_id: offer.impression_id, action }, true).catch(() => {});
   }, [offer]);
   const close = useCallback(() => {
@@ -151,23 +151,31 @@ export function SubscriptionOffer({ enabled = true }: { enabled?: boolean }) {
     if (!offer || saving) return;
     setSaving(reason); setError("");
     try {
-      await request<{ ok: boolean }>("/answer", { impression_id: offer.impression_id, reason });
+      const saved = await request<{ reason: string; annual_rub?: number; retry_intro?: boolean }>("/answer", { impression_id: offer.impression_id, reason });
       answered.current = true;
-      if (!dismissed.current) setStep("closed");
+      if (dismissed.current) return;
+      if (saved.reason === "price" && saved.annual_rub === 2999) setStep("annual");
+      else if (saved.reason === "uncertain" && saved.retry_intro && offer.plan === "trial7") setStep("retry");
+      else setStep("closed");
     } catch (failure) {
       if (!dismissed.current) setError(failure instanceof Error ? failure.message : "Не удалось сохранить ответ. Попробуйте ещё раз.");
     } finally { setSaving(null); }
   }
+  const annual = step === "annual";
+  const retry = step === "retry";
+  const followup = annual || retry;
   const pay = async () => {
     if (!offer || paying) return;
-    setPaying(true); setError(""); record("checkout");
+    setPaying(true); setError(""); record(followup ? "followup" : "checkout");
     try {
-      const result = await createPayment(offer.plan, email || undefined, undefined,
+      const result = await createPayment(annual ? "survey_year" : offer.plan, email || undefined, undefined,
+        annual ? { recurring_consent: true, renew_amount_rub: 2999, offer_impression_id: offer.impression_id } :
         { recurring_consent: true, renew_amount_rub: offer.renew_amount_rub });
       if (dismissed.current) return;
       if (result.ok && result.confirmation_url) { window.location.assign(result.confirmation_url); return; }
       if (result.error === "email_required") { setAskEmail(true); return; }
       const messages: Record<string,string> = {
+        offer_unavailable: "Предложение недоступно. Проверьте подписку в профиле.",
         email_invalid: "Проверьте email для чека.",
         recurring_unavailable: "Подключение подписки временно недоступно. Попробуйте позже.",
         plan_already_used: "Предложение уже использовано. Закройте окно и откройте подписку снова.",
@@ -179,27 +187,48 @@ export function SubscriptionOffer({ enabled = true }: { enabled?: boolean }) {
   };
 
   if (!open || !offer) return null;
-  const intro = offer.plan === "trial7";
+  const intro = !annual && offer.plan === "trial7";
   const title = step === "survey" ? "Почему вы пока не хотите оформить подписку?"
-    : intro ? "7 дней за 1 ₽" : "Продолжим заниматься?";
+    : annual ? "По цене чашки кофе" : retry ? "Просто попробуйте" : intro ? "7 дней за 1 ₽" : "Продолжим заниматься?";
 
   return createPortal(
     <div className="retention-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) close(); }}>
       <div ref={dialog} className={`retention-dialog retention-dialog--${step}`} role="dialog"
         aria-modal="true" aria-labelledby="retention-title" aria-describedby="retention-description" tabIndex={-1}>
         <div className="retention-header">
-          <div className="retention-eyebrow">{step === "survey" ? "Помогите нам стать лучше" : "Ваш следующий шаг"}</div>
+          <div className="retention-eyebrow">{followup ? "Спасибо за ответ" : step === "survey" ? "Помогите нам стать лучше" : "Ваш следующий шаг"}</div>
           <button className="retention-close" type="button" aria-label="Закрыть предложение" onClick={close}>
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
           </button>
         </div>
-        {step !== "survey" && <div className="retention-ticket">
+        {followup ? <div className="followup-art" aria-hidden="true">
+          <div><strong>{annual ? "≈ 250 ₽" : "1 ₽"}</strong><span>{annual ? "в месяц" : "за 7 дней"}</span></div>
+          <svg viewBox="0 0 108 100" width="108" height="100" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+            {annual ? <>
+              <ellipse cx="54" cy="83" rx="45" ry="7" fill="#eab384" />
+              <path d="M79 43c27-10 24 20-3 20" strokeWidth="6"/>
+              <path d="M17 34h67c0 29-8 46-31 46h-7C25 80 17 62 17 34Z" fill="#fff9e9"/>
+              <ellipse cx="50.5" cy="34" rx="33.5" ry="8" fill="#8b523a"/>
+              <path d="M38 19c-9-7 6-9 0-16m14 16c-9-7 6-9 0-16m14 16c-9-7 6-9 0-16"/>
+              <path d="M50 68c-26-15-5-24 0-14 5-10 26-1 0 14Z" fill="#e78560"/>
+            </> : <>
+              <g transform="rotate(-9 54 52)">
+                <rect x="15" y="17" width="78" height="71" rx="12" fill="#fffdf3"/>
+                <path d="M15 38h78V29Q93 17 81 17H27Q15 17 15 29Z" fill="#a7bf89"/>
+                <path d="M34 10v15m40-15v15" strokeWidth="5"/>
+                <path d="m37 61 12 11 22-24" stroke="#507046" strokeWidth="6"/>
+              </g>
+            </>}
+          </svg>
+        </div> : step !== "survey" && <div className="retention-ticket">
           <span className="retention-ticket__amount">{offer.amount_rub}<span> ₽</span></span>
           <span className="retention-ticket__details"><strong>{intro ? "7 дней" : "30 дней"}</strong>полного доступа</span>
         </div>}
         <h2 id="retention-title">{title}</h2>
         <p id="retention-description" className="retention-description">
           {step === "survey" ? "Выберите основную причину. Ваш ответ поможет нам сделать занятия удобнее."
+            : annual ? <><b>2 999 ₽ за год одним платежом.</b> Все уроки, разговоры и подкасты на 365 дней.</>
+            : retry ? <>Попробуйте уроки и разговоры с ИИ. <b>Автопродление можно отключить в любой момент</b> в профиле. Доступ останется на все 7 дней.</>
             : "Этот раздел доступен по подписке. Откройте все уроки, разговоры, слова и подкасты."}
         </p>
         {step === "survey" ? <div className="retention-reasons" aria-busy={!!saving}>
@@ -211,13 +240,18 @@ export function SubscriptionOffer({ enabled = true }: { enabled?: boolean }) {
           {error && <p className="retention-error" role="alert">{error}</p>}
         </div> : <>
           <form onSubmit={event => { event.preventDefault(); void pay(); }} className="retention-actions">
+            {followup && <p className="retention-fineprint">
+              {annual ? "Затем — 2 999 ₽ автоматически каждые 365 дней. Отменить можно в профиле до списания."
+                : `После 7 дней — автоматическое списание ${offer.renew_amount_rub} ₽ каждые 30 дней, если не отключить продление.`}
+              {" "}При ошибке оплаты повторяем попытку раз в сутки.
+            </p>}
             {askEmail && <label className="retention-email">Email для чека
               <input type="email" required autoComplete="email" value={email} onChange={event => setEmail(event.target.value)} placeholder="you@example.com" />
             </label>}
             <Button type="submit" fullWidth size="lg" disabled={paying || !offer.available}>
-              {paying ? "Открываем оплату…" : intro ? "Подключить 7 дней за 1 ₽" : `Подключить за ${offer.amount_rub} ₽`}
+              {paying ? "Открываем оплату…" : annual ? "Оплатить 2 999 ₽ за год" : retry ? "Попробовать за 1 ₽" : intro ? "Подключить 7 дней за 1 ₽" : `Подключить за ${offer.amount_rub} ₽`}
             </Button>
-            <p className="retention-fineprint">* {intro ? `Сейчас — 1 ₽ за 7 дней. Затем — ${offer.renew_amount_rub} ₽ каждые 30 дней автоматически.` : `${offer.renew_amount_rub} ₽ каждые 30 дней автоматически.`} При неудачной оплате повторяем попытку раз в сутки. Отменить автопродление можно в профиле до следующего списания. {intro && "Предложение доступно один раз при первом подключении."}</p>
+            {!followup && <p className="retention-fineprint">* {intro ? `Сейчас — 1 ₽ за 7 дней. Затем — ${offer.renew_amount_rub} ₽ каждые 30 дней автоматически.` : `${offer.renew_amount_rub} ₽ каждые 30 дней автоматически.`} При неудачной оплате повторяем попытку раз в сутки. Отменить автопродление можно в профиле до следующего списания. {intro && "Предложение доступно один раз при первом подключении."}</p>}
             <a className="retention-offer-link" href="/oferta.html" target="_blank" rel="noreferrer">Ознакомиться с офертой</a>
             {!offer.available && <p className="retention-error" role="status">Подключение подписки временно недоступно. Попробуйте позже.</p>}
             {error && <p className="retention-error" role="alert">{error}</p>}
