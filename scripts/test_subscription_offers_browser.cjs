@@ -24,7 +24,7 @@ function analytics(empty=false) {
   return { days:30, timezone:'Europe/Moscow',campaign:'intro_week',
     impressions:empty?0:120,users_shown:empty?0:80,declines:empty?0:36,dismissals:empty?0:12,tariff_clicks:empty?0:24,
     users_clicked:empty?0:20,answers:empty?0:30,answer_rate:empty?0:37.5,click_rate:empty?0:25,
-    paid_users:empty?0:8,revenue_rub:empty?0:8,
+    paid_users:empty?0:8,week_revenue_rub:empty?0:8,year_revenue_rub:0,renewed_users:empty?0:3,renewal_count:empty?0:4,renewal_revenue_rub:empty?0:3996,revenue_rub:empty?0:4004,
     reasons:reasons.map((r,i)=>({...r,count:empty?0:i===0?15:i===1?6:i===2?4:1,percent:empty?0:i===0?50:i===1?20:i===2?13.3:3.3})),
     daily:Array.from({length:7},(_,i)=>({date:`2026-11-${String(i+1).padStart(2,'0')}`,shown:empty?0:10+i,tariffs:empty?0:2,answers:empty?0:3})),
     recent_answers:empty?[]:[{user_id:123,name:'Александра',reason:'price',reason_label:reasons[0].label,answered_at:'2026-11-07T10:30:00Z',clicked_tariffs:true,paid:true},
@@ -288,6 +288,8 @@ for(const options of [{width:320,height:568},{width:390,height:844},{width:430,h
 for(const width of [390,1440])test(`new campaign analytics fits ${width}`,async t=>{
  const f=await fixture(t,{admin:true,width,height:900});await f.page.getByRole('heading',{name:'Почему не оформляют подписку'}).waitFor();
  await f.page.getByText('7 дней за 1 ₽',{exact:true}).waitFor();await fit(f.page);await shot(f.page,`admin-intro-${width}`);
+ assert.match(await f.page.locator(".so-total").innerText(),/4\s004 ₽/);
+ assert.match(await f.page.locator(".so-promo").last().innerText(),/3\s996 ₽/);
  assert(!/SALE20|OLD50/.test(await f.page.locator('.so-analytics').innerText()));
 });
 test('admin empty state is clear',async t=>{

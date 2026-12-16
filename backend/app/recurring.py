@@ -434,7 +434,7 @@ async def charge_one(sub_id: int) -> str:
                 notes=note,
             )
             local.recurring_subscription_id = int(sub.id)
-            local.checkout_data = {"receipt_email": email}
+            local.checkout_data = {"receipt_email": email, "setup_payment_id": sub.setup_payment_id}
         email = (local.checkout_data or {}).get("receipt_email", email)
         amount = int(local.amount_rub)
         provider_id = local.provider_payment_id

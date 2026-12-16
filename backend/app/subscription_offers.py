@@ -192,6 +192,44 @@ async def answer(body: AnswerRequest, authorization: Optional[str] = Header(None
         return result
 
 
+async def _trial_renewals(session, since):
+    """Monthly charges in the period, including weeks purchased before the period."""
+    from sqlalchemy import BigInteger, cast
+    from sqlalchemy.orm import aliased
+    from .db.models import RecurringSubscription, UserNudge
+
+    trial = aliased(Payment)
+    # One subscription row is reused across tariff changes. Older charges have
+    # no snapshot, so use the last applied setup at the time of the attempt.
+    historical_setup = select(cast(UserNudge.dedup_key, BigInteger)).where(
+        UserNudge.user_id == Payment.user_id,
+        UserNudge.kind == "recurring_setup_applied",
+        UserNudge.created_at <= Payment.created_at,
+        cast(UserNudge.dedup_key, BigInteger) < Payment.id,
+    ).order_by(UserNudge.created_at.desc(), UserNudge.id.desc()).limit(1).correlate(Payment).scalar_subquery()
+    setup_id = func.coalesce(
+        Payment.checkout_data["setup_payment_id"].as_integer(),
+        historical_setup,
+        RecurringSubscription.setup_payment_id,
+    )
+    shown = select(Impression.id).where(
+        Impression.user_id == trial.user_id, Impression.campaign == CAMPAIGN,
+        Impression.payment_cursor < trial.id,
+    ).exists()
+    query = select(
+        func.count(), func.count(func.distinct(Payment.user_id)), func.coalesce(func.sum(Payment.amount_rub), 0)
+    ).select_from(Payment).join(RecurringSubscription,
+        (RecurringSubscription.id == Payment.recurring_subscription_id) &
+        (RecurringSubscription.user_id == Payment.user_id)
+    ).join(trial, (trial.user_id == Payment.user_id) & (trial.id < Payment.id)).where(
+        Payment.status == "succeeded", Payment.plan == "monthly",
+        Payment.amount_rub > 0, Payment.created_at >= since,
+        trial.id == setup_id, trial.plan == "trial7", trial.status == "succeeded",
+        trial.amount_rub == 1, trial.checkout_data.is_not(None), shown,
+    )
+    return (await session.execute(query)).one()
+
+
 @admin_router.get("")
 async def analytics(days: int = Query(30, ge=1, le=365)):
     if not settings.DATABASE_URL:
@@ -213,13 +251,16 @@ async def analytics(days: int = Query(30, ge=1, le=365)):
         reason_counts = dict(answers)
         # Count only the initial week or survey year, excluding renewals.
         viewed = select(Impression.id).where(Impression.user_id == Payment.user_id,
-            Impression.campaign == CAMPAIGN, Impression.shown_at >= since, Impression.payment_cursor < Payment.id).exists()
-        payments = list((await session.execute(select(Payment.user_id, Payment.amount_rub, Payment.promo_code).where(
-            Payment.status == "succeeded", Payment.checkout_data.is_not(None),
+            Impression.campaign == CAMPAIGN, Impression.payment_cursor < Payment.id).exists()
+        payments = list((await session.execute(select(Payment.user_id, Payment.amount_rub, Payment.plan).where(
+            Payment.status == "succeeded", Payment.created_at >= since, Payment.checkout_data.is_not(None),
             ((Payment.plan == "trial7") & (Payment.amount_rub == 1)) |
             ((Payment.plan == "yearly") & (Payment.checkout_data["offer"].as_string() == "survey_year")),
             Payment.plan.not_in(("gift", "admin_grant", "referral", "org")), viewed))).all())
         paid_users = {uid for uid, _, _ in payments}
+        week_revenue = sum(amount for _, amount, plan in payments if plan == "trial7")
+        year_revenue = sum(amount for _, amount, plan in payments if plan == "yearly")
+        renewals, renewed_users, renewal_revenue = await _trial_renewals(session, since)
         recent = list((await session.execute(select(OfferState, User, Impression)
             .join(User, User.id == OfferState.user_id).join(Impression, Impression.id == OfferState.answer_impression_id)
             .where(Impression.campaign == CAMPAIGN, Impression.shown_at >= since).order_by(OfferState.answered_at.desc()).limit(100))).all())
@@ -240,7 +281,10 @@ async def analytics(days: int = Query(30, ge=1, le=365)):
             "tariff_clicks": clicks, "users_clicked": click_users, "answers": total_answers,
             "answer_rate": round(100 * total_answers / users, 1) if users else 0,
             "click_rate": round(100 * click_users / users, 1) if users else 0,
-            "paid_users": len(paid_users), "revenue_rub": float(sum(amount for _, amount, _ in payments)),
+            "paid_users": len(paid_users), "revenue_rub": float(week_revenue + year_revenue + renewal_revenue),
+            "week_revenue_rub": float(week_revenue), "year_revenue_rub": float(year_revenue),
+            "renewal_count": renewals, "renewed_users": renewed_users,
+            "renewal_revenue_rub": float(renewal_revenue),
             "reasons": [{"code": code, "label": label, "count": reason_counts.get(code, 0),
                          "percent": round(100 * reason_counts.get(code, 0) / total_answers, 1) if total_answers else 0}
                         for code, label in REASONS.items()],

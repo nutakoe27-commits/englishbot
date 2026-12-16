@@ -445,6 +445,8 @@ export interface SubscriptionOfferAnalytics {
   impressions: number; users_shown: number; declines: number; dismissals: number;
   tariff_clicks: number; users_clicked: number; answers: number; answer_rate: number; click_rate: number;
   paid_users: number; revenue_rub: number;
+  week_revenue_rub: number; year_revenue_rub: number;
+  renewal_count: number; renewed_users: number; renewal_revenue_rub: number;
   reasons: { code: string; label: string; count: number; percent: number }[];
   daily: { date: string; shown: number; tariffs: number; answers: number }[];
   recent_answers: { user_id: number; name: string; reason: string; reason_label: string;

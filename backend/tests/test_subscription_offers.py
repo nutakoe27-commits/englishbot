@@ -450,6 +450,53 @@ class SubscriptionOfferTests(unittest.IsolatedAsyncioTestCase):
         response = await self.client.get("/api/admin/subscription-offers")
         self.assertEqual(response.status_code, 401)
 
+    async def test_week_renewals_by_payment_date_even_after_setup_changes(self):
+        now = utcnow().replace(microsecond=0)
+        old = now - timedelta(days=40)
+        with patch.object(offers, "utcnow", return_value=old):
+            await self.claim()
+        trial = await self.payment(plan="trial7", amount=1, created=old)
+        sid = await self.due_subscription()
+        async with db_session() as session:
+            sub = await session.get(RecurringSubscription, sid)
+            sub.setup_payment_id = trial
+            sub.status = "canceled"
+            sub.payment_method_id = ""
+
+        async def add_charge(amount, snapshot=None, status="succeeded", created=now):
+            pid = await self.payment(amount=amount, status=status, created=created)
+            async with db_session() as session:
+                row = await session.get(Payment, pid)
+                row.recurring_subscription_id = sid
+                row.checkout_data = {"receipt_email": None}
+                if snapshot:
+                    row.checkout_data = {"setup_payment_id": snapshot}
+
+        async def report():
+            res = await self.client.get("/api/admin/subscription-offers?days=7",headers=self.admin)
+            self.assertEqual(res.status_code, 200, res.text)
+            return res.json()
+
+        await add_charge(999, created=old + timedelta(days=7))
+        await add_charge(999)
+        await add_charge(999, trial, "refunded")
+        await add_charge(999, trial, "canceled")
+        await add_charge(999, trial, "pending")
+        self.assertEqual((await report())["revenue_rub"], 999)
+        await add_charge(899, trial)
+        other_setup = await self.payment(amount=999)
+        async with db_session() as session:
+            repo = Repo(session)
+            with patch("app.db.repo.utcnow", return_value=old):
+                await repo.nudge_once(user_id=self.uid, kind="recurring_setup_applied", dedup_key=str(trial))
+            await repo.nudge_once(user_id=self.uid, kind="recurring_setup_applied", dedup_key=str(other_setup))
+            (await session.get(RecurringSubscription, sid)).setup_payment_id = other_setup
+        await add_charge(999, other_setup)
+        await add_charge(999, created=now+timedelta(seconds=10))
+        data = await report()
+        self.assertEqual((data["paid_users"],data["renewed_users"],data["renewal_count"]), (0,1,2))
+        self.assertEqual((data["revenue_rub"],data["renewal_revenue_rub"]), (1898,1898))
+
     async def test_admin_counts_new_campaign_and_excludes_old_discounts_and_renewals(self):
         old = await self.payment(uid=self.other, code="SALE20", status="pending")
         first = await self.claim()
