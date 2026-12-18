@@ -1,0 +1,13 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "ru.krichigindocs.englishbot.twa",
+      "sha256_cert_fingerprints": [
+        "4A:AD:17:ED:EB:E4:DC:92:03:0B:A8:CF:02:F1:39:1D:45:55:0B:57:14:41:BD:09:38:8C:DE:3D:0D:8C:86:E4",
+        "49:FC:62:4B:B8:AB:BB:B2:96:80:3B:04:C3:03:CE:56:B7:2B:E1:F7:77:9D:D5:42:7A:F0:A6:F2:42:4D:BD:DE"
+      ]
+    }
+  }
+]
