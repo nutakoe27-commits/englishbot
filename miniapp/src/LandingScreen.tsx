@@ -484,6 +484,7 @@ function Footer() {
           <span>English Tutor</span>
         </div>
         <div className="lp-footer__links">
+          <a href="/angliyskiy-s-ii.html">Как учиться с ИИ-репетитором</a>
           <a href="/level">Тест уровня английского</a>
           <a href="/schools">Для школ английского</a>
           <a href="https://t.me/NuTak0e" target="_blank" rel="noreferrer">
