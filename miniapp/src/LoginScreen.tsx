@@ -207,6 +207,7 @@ export function LoginScreen({ onAuthed }: Props) {
         {error && <p className="login-v2__error">{error}</p>}
 
         <a className="login-v2__channel" href="/privacy.html" target="_blank" rel="noreferrer">Политика конфиденциальности</a>
+        <a className="login-v2__channel" href="/terms.html" target="_blank" rel="noreferrer">Условия использования</a>
 
         {/* Внешняя ссылка на сайте уместна, а в установленном приложении
             открывает вкладку браузера с адресной строкой — и приложение

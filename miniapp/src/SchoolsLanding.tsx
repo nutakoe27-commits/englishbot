@@ -936,6 +936,8 @@ export function SchoolsLanding({ onLogin, authed: authedProp, onOpenApp }: Props
           {" · "}
           <a href="/privacy.html" target="_blank" rel="noreferrer">Политика конфиденциальности</a>
           {" · "}
+          <a href="/terms.html" target="_blank" rel="noreferrer">Условия использования</a>
+          {" · "}
           <a href="https://t.me/NuTak0e" target="_blank" rel="noreferrer">@NuTak0e</a>
           {" · "}
           <a href="/">Личная версия сервиса</a>

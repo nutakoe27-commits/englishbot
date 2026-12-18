@@ -685,6 +685,7 @@ function Footer() {
           <a href="/schools">Для школ английского</a>
           <a href="/oferta.html" target="_blank" rel="noreferrer">Публичная оферта</a>
           <a href="/privacy.html" target="_blank" rel="noreferrer">Политика конфиденциальности</a>
+          <a href="/terms.html" target="_blank" rel="noreferrer">Условия использования</a>
           <a href="https://t.me/kmo_ai" target="_blank" rel="noreferrer">Канал @kmo_ai</a>
           <a href="https://t.me/kmo_ai_english_bot" target="_blank" rel="noreferrer">Telegram-бот</a>
         </div>
