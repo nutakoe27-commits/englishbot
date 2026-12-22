@@ -83,5 +83,17 @@ launch(async (ctx) => {
       await p.evaluate(() => sessionStorage.clear());
     }
   }
+  await p.goto("/speaking");
+  const toggle = p.locator(".lp-nav--desktop .et-icon-btn");
+  await toggle.focus();
+  await p.keyboard.press("Enter");
+  await p.locator("html[data-theme=light]").waitFor();
+  await p.keyboard.press("Space");
+  await p.locator("html[data-theme=dark]").waitFor();
+  await p.reload();
+  assert.equal(
+    await p.evaluate(() => localStorage.getItem("et_theme")),
+    "dark",
+  );
   assert.deepEqual(issues, []);
 });

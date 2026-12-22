@@ -98,7 +98,40 @@ launch(async (ctx, base) => {
   await signIn();
   await wait("#school-order");
   assert.equal(p.url(), base + "/schools");
-  console.log("two tabs, logout, Back/Forward and school order after login OK");
+  let joins = 0;
+  await p.route("**/api/org/join", (r) => {
+    assert.equal(r.request().postDataJSON().invite_code, "masked");
+    joins++;
+    return r.fulfill({ json: { status: "ok", org_name: "Demo" } });
+  });
+  await goto("/?school=masked", ".mode-selector");
+  await p.getByText(/подключён к школе/).waitFor();
+  await p.reload();
+  await wait(".mode-selector");
+  assert.equal(joins, 1);
+  await assertPrivate();
+  await p.route("**/api/payments/org/order-status?*", (r) =>
+    r.fulfill({
+      json: {
+        order_status: "done",
+        school_name: "masked",
+        seats: 10,
+        months: 3,
+      },
+    }),
+  );
+  for (const count of [1, 0]) {
+    await goto(
+      "/schools?payment_id=1234567&org=1",
+      'h1:has-text("подключена")',
+    );
+    await p.waitForTimeout(100);
+    assert.equal(await hitCount("school_connected"), count);
+    await assertPrivate();
+  }
+  console.log(
+    "two tabs, logout, Back/Forward, invite and school receipt replay OK",
+  );
   await p.route("**/api/auth/me", (r) => r.fulfill({ status: 401, json: {} }));
   await goto("/app", ".login-v2");
   assert.equal(
