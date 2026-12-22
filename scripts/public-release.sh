@@ -27,7 +27,7 @@ git diff --quiet HEAD -- scripts/public-release.sh docker-compose.yml
 capture() {
     [[ $(git rev-parse origin/main) == "$rev" ]]
     git diff --quiet HEAD
-    git diff --quiet b98df76648ca49e125f495db5b6e42a387843833 "$rev" -- backend miniapp docker
+    git diff --quiet b98df76648ca49e125f495db5b6e42a387843833 "$rev" -- backend miniapp docker ':!miniapp/nginx.conf' ':!miniapp/tests/seo.cjs'
     [[ ! -e "$dir" ]]
     mkdir -p "$dir"/{before,after}
     printf '%s\n' "$rev" > "$dir/revision"
@@ -74,7 +74,7 @@ FROM englishbot-miniapp:public-$short AS current
 FROM englishbot-miniapp:original-$short
 COPY --from=current /usr/share/nginx/html/assets/ /usr/share/nginx/html/assets/
 RUN sed -i 's/"et-v1"/"et-rollback-$short"/; s/(k) => k !== CACHE/(k) => k.startsWith("et-") \\&\\& k !== CACHE/' /usr/share/nginx/html/sw.js
-RUN sed -i '/^    location \\/ {/i\\    location = /app { return 302 /\$is_args\$args; }\\n    location ~ ^/(speaking|podcasts|dialogues|android)(/|\$) { add_header Retry-After 300 always; return 503; }' /etc/nginx/conf.d/default.conf
+RUN sed -i '/^    location \\/ {/i\\    location = /app { absolute_redirect off; return 302 /\$is_args\$args; }\\n    location ~ ^/(speaking|podcasts|dialogues|android)(/|\$) { add_header Retry-After 300 always; return 503; }' /etc/nginx/conf.d/default.conf
 EOF
     docker tag englishbot-backend "englishbot-backend:public-$short"
     cp "$dir/original-backend" "$dir/before-backend"

@@ -81,6 +81,12 @@ launch(async (_, base, browser) => {
   assert.equal(titles.size, 20);
   assert.equal(heads.size, 20);
   assert.equal(desc.size, 15);
+  // The container sees plain HTTP behind the TLS terminator. Keep redirects relative.
+  if (process.env.TEST_ORIGIN) {
+    const r = await fetch(base + "/dialogues/shop/?step=1", { redirect: "manual" });
+    assert.equal(r.status, 308);
+    assert.equal(r.headers.get("location"), "/dialogues/shop?step=1");
+  }
   for (const path of links) {
     const r = await fetch(base + path);
     assert.equal(r.status, 200, path);
