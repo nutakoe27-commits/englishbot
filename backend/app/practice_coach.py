@@ -42,7 +42,10 @@ achieved — true только когда на пятом шаге цель сц
 Для ситуации Кофейня важно реально заказать напиток и не отменять заказ.
 Образец для I want coffee.
 {"kind":"alternative","tip":"Тебя поняли. В кафе вежливее смягчить просьбу с помощью I’d like.","better":"I'd like a coffee, please.","achieved":false}
-В поле tip пиши по-русски. Разбирай реплику reply."""
+Для ответа на предложение чего-то ещё "No, thanks." — это уже вежливый отказ. Не добавляй please.
+"Milk, please" — естественная просьба, с milk в значении вещества артикль не нужен.
+Не советуй добавлять то, что уже сказано. Если вежливость соблюдена, объясни другой полезный оборот.
+В поле tip пиши по-русски. Используй только русский и английский алфавиты. Разбирай реплику reply."""
 
 
 UNSAFE = re.compile(r"[<>{}\x00-\x1f]|://|www\.|@|\b\w+\.(?:ru|com|org|net|io)\b", re.I)
@@ -87,7 +90,8 @@ async def feedback(scene, difficulty, n, prompt, turns, answer, meter):
             UNSAFE.search(parsed.tip + parsed.better)
             or not re.search("[а-яА-Я]{3}", parsed.tip)
             or not re.search("[a-zA-Z]", parsed.better)
-            or re.search("[а-яА-Я]", parsed.better)
+            or re.search(r"[^\W\d_a-zA-Zа-яА-ЯёЁ]", parsed.tip)
+            or re.search(r"[^\W\d_a-zA-Z]", parsed.better)
             or re.sub(r"\W", "", parsed.better.lower()) == re.sub(r"\W", "", answer.lower())
         ):
             raise ValueError()
@@ -97,6 +101,10 @@ async def feedback(scene, difficulty, n, prompt, turns, answer, meter):
     if re.fullmatch(r"(yes|no|large|small|medium)(,? please)?[.!]?|i want coffee[.!]?", answer, re.I):
         if parsed.kind == "correction":
             raise Failure("invalid_feedback")
+    if re.fullmatch(r"no[,!.]?\s+(thanks|thank you)[.!]?", answer, re.I) and (
+        parsed.kind == "correction" or re.search(r"\bplease\b", parsed.tip + " " + parsed.better, re.I)
+    ):
+        raise Failure("invalid_feedback")
     result = parsed.model_dump()
     result["achieved"] = bool(n == 4 and parsed.achieved and len(request["previous"]) == 4)
     if scene == "coffee":

@@ -170,6 +170,17 @@ class PracticeTests(unittest.IsolatedAsyncioTestCase):
             status=404,
         )
 
+    async def test_language_and_polite_decline_guard(self):
+        await self.start()
+        self.model.return_value = json.dumps(dict(json.loads(TIP), tip="Можно добавить 冠词."))
+        self.assertEqual((await self.send(1, status=503))["detail"], "invalid_feedback")
+        self.model.return_value = TIP
+        self.assertEqual((await self.send(1, status=503, reply="No, thanks."))["detail"], "invalid_feedback")
+        self.model.return_value = json.dumps(
+            dict(json.loads(TIP), tip="Thanks смягчает отказ.", better="That's all, thank you.")
+        )
+        self.assertEqual((await self.send(1, reply="No, thanks."))["n"], 1)
+
     async def test_recover_invalid_model_silence_and_revoke_inflight(self):
         await self.start()
         await self.send(1, status=422, reply="   ")
