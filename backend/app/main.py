@@ -56,6 +56,20 @@ logging.basicConfig(
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
+class _RequestPathFilter(logging.Filter):
+    """Uvicorn logs raw paths for HTTP and WebSocket handshakes."""
+    def filter(self, record):
+        if isinstance(record.args, tuple):
+            record.args = tuple(
+                arg.partition("?")[0] if isinstance(arg, str) and arg.startswith("/") else arg
+                for arg in record.args
+            )
+        return True
+
+
+for _name in ("uvicorn.access", "uvicorn.error"):
+    logging.getLogger(_name).addFilter(_RequestPathFilter())
+
 logger = logging.getLogger(__name__)
 
 # ─── Приложение ───────────────────────────────────────────────────────────────

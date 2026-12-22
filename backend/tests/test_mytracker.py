@@ -99,6 +99,7 @@ class FunnelTests(unittest.IsolatedAsyncioTestCase):
         rows = await self.events()
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0].method, "registration")
+        self.assertEqual(rows[0].payload["customUserId"], str(self.uid))
         self.assertIsNone(rows[0].sent_at)
         self.assertEqual(await mt.deliver_pending(), 1)
         self.assertIsNotNone((await self.events())[0].sent_at)
@@ -132,10 +133,11 @@ class FunnelTests(unittest.IsolatedAsyncioTestCase):
         rows = await self.events()
         starts = [r for r in rows if r.payload.get("customEventName") == "session_started"]
         self.assertEqual(len(starts), 5)
-        self.assertEqual({r.payload["customEventParams"]["mode"] for r in starts}, {"voice", "chat", "grammar", "listening", "srs"})
+        self.assertEqual(len({r.dedup_key for r in starts}), 5)
         for row in starts:
             self.assertEqual(row.payload["instanceId"], self.iid)
-            self.assertEqual(row.payload["customUserId"], str(self.uid))
+            self.assertNotIn("customUserId", row.payload)
+            self.assertEqual(row.payload["customEventParams"], {"platform": "app"})
             self.assertTrue(all(isinstance(v, str) for v in row.payload["customEventParams"].values()))
 
     async def test_rest_header_context_and_diagnostic_authentication(self):
@@ -170,16 +172,17 @@ class FunnelTests(unittest.IsolatedAsyncioTestCase):
         async with db_session() as session:
             self.assertTrue(await Repo(session).credit_subscription_for_payment(pid))
         rows = await self.events()
-        self.assertEqual(len(rows), 3)
+        self.assertEqual(len(rows), 4)
         revenue = next(r for r in rows if r.method == "customRevenue")
         paid = next(r for r in rows if r.payload.get("customEventName") == "subscription_paid")
-        self.assertEqual(revenue.payload["idTransaction"], f"yk-{pid}")
+        self.assertRegex(revenue.payload["idTransaction"], r"^[0-9a-f]{32}$")
         self.assertEqual(revenue.payload["total"], 999.0)
         self.assertEqual(revenue.payload["currency"], "RUB")
-        self.assertEqual(paid.payload["customEventParams"]["amount_rub"], "999")
+        self.assertEqual(paid.payload["customEventParams"], {"platform": "app"})
+        self.assertTrue(any(r.payload.get("customEventName") == "first_full_payment" for r in rows))
         async with db_session() as session:
             self.assertTrue(await Repo(session).credit_subscription_for_payment(pid))
-        self.assertEqual(len(await self.events()), 3)
+        self.assertEqual(len(await self.events()), 4)
 
     async def test_payment_for_account_without_install_has_no_mobile_events(self):
         pid = await self.create_payment()
@@ -195,7 +198,7 @@ class FunnelTests(unittest.IsolatedAsyncioTestCase):
         async def send(method, payload):
             return payload.get("customEventName") != "subscription_paid"
         self.sender.side_effect = send
-        self.assertEqual(await mt.deliver_pending(), 3)
+        self.assertEqual(await mt.deliver_pending(), 4)
         rows = await self.events()
         paid = next(r for r in rows if r.payload.get("customEventName") == "subscription_paid")
         self.assertIsNone(paid.sent_at)

@@ -167,7 +167,8 @@ async def auth_telegram(body: _TelegramIn) -> dict:
         user = await repo.get_user_by_identity("telegram", str(tg_id))
         if user is None:
             user = await repo.get_user_by_tg_id(tg_id)  # legacy без identity
-        if user is None:
+        created = user is None
+        if created:
             user = await repo.create_user_with_identity(
                 provider="telegram",
                 provider_uid=str(tg_id),
@@ -182,7 +183,7 @@ async def auth_telegram(body: _TelegramIn) -> dict:
         identities = await repo.list_identities(user.id)
         await session.commit()
         token = auth_lib.issue_jwt(user.id)
-        return {"token": token, "user": _user_summary(user, identities)}
+        return {"token": token, "user": _user_summary(user, identities), "registered": created}
 
 
 @router.post("/telegram/start")
@@ -377,6 +378,8 @@ async def auth_yandex_callback(
     jwt = auth_lib.issue_jwt(resulting_user_id)
     mode = "login" if action.action == "login_yandex" else "link"
     params: dict = {"yandex_jwt": jwt, "mode": mode}
+    if mode == "login" and existing is None:
+        params["registered"] = "1"
     if merged:
         params["merged"] = "1"
     return _yandex_redirect_to_frontend(**params)
@@ -494,6 +497,8 @@ async def auth_vk_callback(
 
     params: dict = {"oauth_jwt": auth_lib.issue_jwt(resulting_user_id), "mode": mode,
                     "oauth_provider": "vk", "via": via}
+    if mode == "login" and existing is None:
+        params["registered"] = "1"
     if merged:
         params["merged"] = "1"
     return _oauth_redirect_to_frontend(**params)

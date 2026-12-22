@@ -12,6 +12,7 @@ from datetime import datetime, timedelta, timezone
 import logging
 import re
 from typing import Optional
+from uuid import uuid4
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException, status
@@ -22,7 +23,7 @@ from sqlalchemy.dialects.mysql import insert
 from .admin import require_admin_token
 from .config import settings
 from .db import db_session
-from .db.models import MytrackerEvent, MytrackerInstall, User
+from .db.models import MytrackerEvent, MytrackerInstall, Payment, User
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/analytics", tags=["Analytics"])
@@ -61,7 +62,7 @@ def _ts(at: Optional[datetime] = None) -> int:
 
 
 def _base(user_id: int, instance_id: str, at: Optional[datetime] = None) -> dict:
-    return {"customUserId": str(user_id), "instanceId": instance_id, "eventTimestamp": _ts(at)}
+    return {"instanceId": instance_id, "eventTimestamp": _ts(at)}
 
 
 async def _post(method: str, body: dict) -> bool:
@@ -116,7 +117,9 @@ async def link_in_session(session, *, user_id: int, instance_id: str) -> bool:
             fresh = created_at is not None and -timedelta(seconds=1) <= now - created_at <= REGISTRATION_WINDOW
             kind = "registration" if fresh else "login"
             await enqueue(session, user_id=user_id, key=f"install:{user_id}:{instance_id}",
-                          method=kind, payload=_base(user_id, instance_id, created_at if fresh else now))
+                          method=kind, payload={**_base(user_id, instance_id, created_at if fresh else now),
+                                                # Required by the existing registration/login protocol only.
+                                                "customUserId": str(user_id)})
     return is_new
 
 
@@ -128,11 +131,31 @@ async def enqueue_session_started(session, *, user_id: int, session_id: int, mod
     await link_in_session(session, user_id=user_id, instance_id=instance_id)
     await enqueue(session, user_id=user_id, key=f"session:{session_id}", method="customEvent",
                   payload={**_base(user_id, instance_id, at), "customEventName": "session_started",
-                           "customEventParams": {"mode": str(mode), "session_id": str(session_id), "platform": "app"}})
+                           "customEventParams": {"platform": "app"}})
+
+
+async def payment_milestone(session, payment) -> Optional[str]:
+    """Called after credit only. The first post-trial debit is the first full period."""
+    full = ("monthly", "yearly", "twoyear")
+    if payment.status != "succeeded" or (payment.amount_rub or 0) <= 0:
+        return None
+    if payment.plan == "trial7":
+        return "trial_started"
+    if payment.plan not in full:
+        return None
+    previous = await session.scalar(select(Payment.id).where(
+        Payment.user_id == payment.user_id, Payment.id != payment.id,
+        Payment.status == "succeeded", Payment.amount_rub > 0, Payment.plan.in_(full),
+    ).limit(1))
+    if previous is None:
+        return "first_full_payment"
+    return "renewal" if payment.recurring_subscription_id else "repeat_purchase"
 
 
 async def enqueue_payment(session, payment) -> None:
     """Only called for a verified succeeded payment, in the credit transaction."""
+    if payment.status != "succeeded":
+        return
     iid = await session.scalar(select(MytrackerInstall.instance_id)
                                .where(MytrackerInstall.user_id == payment.user_id)
                                .order_by(MytrackerInstall.last_seen_at.desc(), MytrackerInstall.instance_id)
@@ -142,11 +165,15 @@ async def enqueue_payment(session, payment) -> None:
     base = _base(int(payment.user_id), iid, payment.updated_at)
     amount = float(payment.amount_rub or 0)
     await enqueue(session, user_id=int(payment.user_id), key=f"payment:{payment.id}:revenue", method="customRevenue",
-                  payload={**base, "idTransaction": f"yk-{payment.id}", "currency": "RUB", "total": amount})
+                  payload={**base, "idTransaction": uuid4().hex, "currency": "RUB", "total": amount})
     await enqueue(session, user_id=int(payment.user_id), key=f"payment:{payment.id}:event", method="customEvent",
-                  payload={**base, "customEventName": "subscription_paid", "customEventParams": {
-                      "plan": str(payment.plan), "amount_rub": str(int(amount)) if amount.is_integer() else str(amount),
-                      "days": str(int(payment.days_granted or 0)), "payment_id": str(payment.id), "platform": "app"}})
+                  payload={**base, "customEventName": "subscription_paid", "customEventParams": {"platform": "app"}})
+    milestone = await payment_milestone(session, payment)
+    if milestone:
+        # Stable per purchase for repeats, per account for first milestones.
+        scope = f"user:{payment.user_id}" if milestone in ("trial_started", "first_full_payment") else f"payment:{payment.id}"
+        await enqueue(session, user_id=int(payment.user_id), key=f"{scope}:{milestone}", method="customEvent",
+                      payload={**base, "customEventName": milestone, "customEventParams": {"platform": "app"}})
 
 
 async def deliver_pending(limit: int = 25) -> int:
