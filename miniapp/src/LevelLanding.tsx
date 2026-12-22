@@ -350,7 +350,8 @@ export function LevelLanding({ authed, onLogin, onOpenApp }: Props) {
               <div className="guide-result">
                 <h2>Попробуй ответить вслух</h2>
                 <p lang="en">{result.cefr.startsWith("A")?"What’s your name? What do you like doing?":"Tell me about a challenge at work. How did you solve it?"}</p>
-                <a className="guide-link" href={practiceLink("level",result.cefr)} onClick={()=>ymReachGoal("level_practice",{level:result.cefr})}>Продолжить в разговоре · {result.cefr} →</a>
+                <a className="guide-link" href={practiceLink(result.cefr.startsWith("A")?"introductions":"interview",result.cefr,result.cefr==="A2"?1:result.cefr.startsWith("A")?0:2)} onClick={()=>ymReachGoal("level_practice",{level:result.cefr})}>{result.cefr.startsWith("A")?"Знакомство":"Собеседование"} с ИИ · {result.cefr} →</a>
+                <a className="guide-link" href={result.cefr.startsWith("A")?"/dialogues/introductions#"+result.cefr:"/speaking/interview#B2"}>Сначала потренироваться по образцу →</a>
               </div>
               {locked && !authed && (
                 <div className="lvl-locked">

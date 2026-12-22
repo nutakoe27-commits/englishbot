@@ -198,6 +198,11 @@ export function Situations({
               ))}
             </div>
           )}
+          {task.reply && (
+            <p className="scene-reply" lang="en">
+              <b>{scene.roles[task.reverse ? 1 : 0]}</b> · {task.reply}
+            </p>
+          )}
           {task.link && (
             <a className="guide-link" href={task.link}>
               {pages[task.link][0]} →
@@ -224,6 +229,7 @@ export function Situations({
             "/dialogues",
             "/speaking",
             "/level",
+            "/podcasts",
           ].filter((p) => p !== path)}
         />
       </section>

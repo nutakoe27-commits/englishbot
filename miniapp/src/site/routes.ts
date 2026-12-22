@@ -37,6 +37,26 @@ export const pages: Record<string, [string, string]> = {
     "Диалог в аэропорту на английском",
     "Пройди регистрацию на рейс по-английски. Потренируй разницу между aisle и window seat, попроси повторить вопрос и уточни номер выхода.",
   ],
+  "/dialogues/hotel": [
+    "Диалог в отеле на английском",
+    "Заселись по вымышленной брони. Уточни время выезда, попроси тихий номер и разберись, что сказать, если бронирование потерялось.",
+  ],
+  "/dialogues/restaurant": [
+    "Диалог в кафе и ресторане на английском",
+    "Закажи ужин по-английски. Спроси о составе, замени гарнир и попроси счёт. Выбери реплику и послушай ответ официанта.",
+  ],
+  "/dialogues/introductions": [
+    "Знакомство на английском",
+    "Представься и поддержи беседу о хобби на встрече разговорного клуба. Два уровня, перевод и вопросы собеседнику.",
+  ],
+  "/dialogues/doctor": [
+    "Диалог у врача на английском",
+    "Языковая тренировка с вымышленным персонажем. Запись на приём, рассказ о самочувствии и разница между for и since.",
+  ],
+  "/podcasts": [
+    "Подкасты на английском по уровням",
+    "Слушай короткие истории с озвучкой браузера, читай расшифровки и проверяй понимание. Выбери уровень и запиши устный пересказ.",
+  ],
   "/schools": [
     "English Tutor для школ английского языка",
     "Разговорная практика между уроками. Рассчитай стоимость мест для школы, посмотри кабинет преподавателя и условия подключения.",
@@ -108,6 +128,52 @@ export const topics: Record<
       "airline agent offering aisle seats and checking bags",
       "airline agent booking a window seat and giving gate directions",
       "check-in agent repeating questions about baggage slowly",
+    ],
+  },
+  hotel: {
+    title: "В отеле",
+    role: "hotel receptionist",
+    next: [
+      "hotel receptionist checking in Robin Reed and explaining checkout time",
+      "hotel receptionist looking for a missing reservation under Robin Reed",
+      "hotel receptionist finding a quieter room for a guest",
+    ],
+  },
+  restaurant: {
+    title: "В ресторане",
+    role: "waiter",
+    next: [
+      "waiter taking an order for grilled fish",
+      "waiter explaining what is in the lemon sauce",
+      "waiter offering salad instead of chips",
+      "waiter bringing the bill after dinner",
+    ],
+  },
+  introductions: {
+    title: "Знакомство",
+    role: "new classmate",
+    next: [
+      "new classmate asking about names and hobbies at a language club",
+      "photography enthusiast asking a new friend about weekend interests",
+    ],
+  },
+  doctor: {
+    title: "Запись к врачу",
+    role: "receptionist",
+    next: [
+      "clinic receptionist booking an appointment for fictional Sam",
+      "English teacher discussing fictional Sam's cold without medical advice",
+    ],
+  },
+  podcasts: {
+    title: "Пересказ подкаста",
+    role: "podcast host",
+    next: [
+      "asking about the red bike by the bakery and its owner",
+      "asking about a delayed bus and a borrowed umbrella",
+      "asking why a library started lending tools and holding repair events",
+      "discussing the trade-offs of turning a street into a pedestrian zone",
+      "debating how silence in a museum can change attention",
     ],
   },
   level: {

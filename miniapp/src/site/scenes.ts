@@ -160,6 +160,7 @@ export const scenes: Record<string, Scene> = {
         label: "Отель",
         level: "A2",
         question: "When will you arrive?",
+        link: "/dialogues/hotel",
         task: "Спроси, можно ли заселиться после девяти.",
         hint: "check in — заселиться, after nine — после девяти.",
         sample: "Can I check in after nine?",
@@ -170,6 +171,7 @@ export const scenes: Record<string, Scene> = {
         label: "Кафе",
         level: "A1",
         question: "We're closing soon. Can I help?",
+        link: "/dialogues/restaurant",
         task: "Узнай, работает ли ещё кухня.",
         hint: "the kitchen — кухня, still open — ещё открыта.",
         sample: "Is the kitchen still open?",
@@ -381,6 +383,295 @@ export const scenes: Record<string, Scene> = {
         rule: "Тренируем could you say that again или could you repeat that. После could нужен глагол без to.",
       },
     ],
-    next: "/speaking/travel",
+    next: "/dialogues/hotel",
+  },
+  hotel: {
+    intro:
+      "В этой поездке ты Робин Рид. Бронь на две ночи есть в письме, но администратор не сразу её находит. Покажи подтверждение и договорись о тихом номере.",
+    roles: ["Администратор", "Гость"],
+    lines: [
+      [
+        "Welcome to Oak House. Checking in?",
+        "Добро пожаловать в «Оук Хаус». Заселяетесь?",
+      ],
+      [
+        "Yes, I have a reservation under Robin Reed.",
+        "Да, у меня бронь на имя Робин Рид.",
+      ],
+      [
+        "I'm afraid I can't find your booking.",
+        "К сожалению, я не нахожу вашу бронь.",
+      ],
+      [
+        "Here's my confirmation. Could you check again?",
+        "Вот подтверждение. Не могли бы вы проверить ещё раз?",
+      ],
+      [
+        "There it is! Two nights, room twelve, next to the lift.",
+        "Вот она! Две ночи, номер двенадцать, рядом с лифтом.",
+      ],
+      [
+        "Could I switch to a quieter room?",
+        "Можно мне поменять номер на более тихий?",
+      ],
+      [
+        "Room twenty is free. It faces the garden.",
+        "Номер двадцать свободен. Он выходит в сад.",
+      ],
+      [
+        "That sounds lovely. What time is check-out?",
+        "Прекрасно. Во сколько выезд?",
+      ],
+      ["By eleven on Sunday.", "До одиннадцати в воскресенье."],
+    ],
+    tips: [
+      [
+        "Under Robin Reed.",
+        "Когда спрашивают имя для поиска брони, достаточно under и имени.",
+      ],
+      ["It faces the garden.", "Так можно описать вид из окна."],
+      ["By eleven.", "Освободи номер не позднее одиннадцати."],
+    ],
+    mistake:
+      "Check in означает заселиться, check out — выехать. В вопросе What time is check-out? речь о времени выезда, поэтому пишем существительное через дефис.",
+    tasks: [
+      {
+        label: "Заселение",
+        level: "A1",
+        question: "Do you have a reservation?",
+        task: "Назови вымышленное имя из брони, используй under.",
+        hint: "a reservation under … — бронь на имя …",
+        sample: "I have a reservation under Robin Reed.",
+        check: /\bunder (the name )?(of )?robin reed\b/i,
+        rule: "Тренируем under Robin Reed. Можно сказать и under the name Robin Reed.",
+      },
+      {
+        label: "Нет в списке",
+        level: "A2",
+        question: "I can't see your name here.",
+        task: "Покажи подтверждение и попроси проверить ещё раз.",
+        hint: "confirmation — подтверждение, again — ещё раз.",
+        sample: "Here's my confirmation. Could you check again?",
+        check: /confirmation.*(could|can) you check again/is,
+        rule: "Ищем confirmation и вежливую просьбу с check again.",
+        reply: "Thank you. I found it under your first name.",
+      },
+      {
+        label: "Шумно",
+        level: "A2",
+        question: "Is everything all right with the room?",
+        task: "Попроси более тихий номер.",
+        hint: "quiet — тихий, quieter — тише.",
+        sample: "Could I have a quieter room?",
+        check: /\ba quieter room\b/i,
+        rule: "Ищем a quieter room. К quiet можно добавить -er, а перед room нужен артикль.",
+      },
+    ],
+    next: "/dialogues/restaurant",
+  },
+  restaurant: {
+    intro:
+      "Ты ужинаешь в небольшом кафе у моря. Закажи рыбу, выясни, из чего сделан соус, и замени картофель салатом. У каждого варианта своя реплика официанта.",
+    roles: ["Официант", "Посетитель"],
+    lines: [
+      ["Are you ready to order?", "Вы готовы сделать заказ?"],
+      [
+        "I'd like the grilled fish. What's in the sauce?",
+        "Я хочу рыбу на гриле. Что входит в соус?",
+      ],
+      [
+        "Lemon juice, butter and herbs. The fish comes with chips.",
+        "Лимонный сок, масло и зелень. Рыба подаётся с картофелем фри.",
+      ],
+      [
+        "Could I have a salad instead of chips?",
+        "Можно мне салат вместо картофеля?",
+      ],
+      ["Of course. Anything to drink?", "Конечно. Что-нибудь выпьете?"],
+      ["Just water, thanks.", "Только воду, спасибо."],
+      ["How was your meal?", "Как вам ужин?"],
+      [
+        "Lovely, thank you. Could we have the bill, please?",
+        "Прекрасно, спасибо. Можно нам счёт?",
+      ],
+      ["Certainly. I'll bring it right over.", "Конечно. Сейчас принесу."],
+    ],
+    tips: [
+      [
+        "It comes with chips.",
+        "Так официант называет гарнир, включённый в заказ.",
+      ],
+      ["Just water, thanks.", "Just даёт понять, что больше ничего не нужно."],
+      [
+        "Could we have the bill?",
+        "Так попросят счёт в Британии. В США часто говорят check.",
+      ],
+    ],
+    mistake:
+      "I like fish — это про вкусы вообще. Для заказа здесь и сейчас используй I'd like the fish. Сокращение I'd означает I would.",
+    choicesTitle: "Выбери реплику посетителя",
+    tasks: [
+      {
+        label: "I'd like the fish.",
+        level: "A1",
+        question: "What would you like?",
+        task: "Попроси именно рыбу на гриле.",
+        sample: "I'd like the grilled fish, please.",
+        hint: "grilled — приготовленный на гриле.",
+        check: /i('d| would) like (the )?grilled fish/i,
+        rule: "Ищем I'd like или I would like перед названием блюда.",
+        reply: "Certainly. It comes with lemon sauce.",
+      },
+      {
+        label: "What's in it?",
+        level: "A2",
+        question: "Would you like some sauce?",
+        task: "Уточни состав соуса.",
+        sample: "What's in the sauce?",
+        hint: "What's in …? — Что входит в …?",
+        check: /what('s| is) in the sauce/i,
+        rule: "В вопросе о составе ищем what's in и название соуса.",
+        reply: "Just butter, lemon juice and herbs.",
+      },
+      {
+        label: "Salad instead?",
+        level: "A2",
+        question: "Is the usual side OK?",
+        task: "Поменяй картофель на салат с помощью instead of.",
+        sample: "Could I have a salad instead of chips?",
+        hint: "Сначала назови желаемый гарнир.",
+        check: /salad instead of (the )?(chips|fries)/i,
+        rule: "Вместо — instead of. После of назови то, что хочешь убрать.",
+        reply: "No problem. I'll ask the kitchen.",
+      },
+      {
+        label: "The bill, please.",
+        level: "A1",
+        question: "Anything else?",
+        task: "Закажи счёт на двоих с помощью Could we.",
+        sample: "Could we have the bill, please?",
+        hint: "the bill — счёт.",
+        check: /could we (get|have) the (bill|check)/i,
+        rule: "Ищем Could we have или Could we get и название счёта с the.",
+        reply: "Of course. You can pay by card.",
+      },
+    ],
+    next: "/dialogues/introductions",
+  },
+  introductions: {
+    intro:
+      "На первой встрече разговорного клуба познакомься с соседом. Назови вымышленное имя, расскажи об увлечении и верни вопрос, чтобы беседа продолжилась.",
+    roles: ["Сосед по клубу", "Новый участник"],
+    lines: [
+      [
+        "Hi, I'm Jamie. Is this your first time here?",
+        "Привет, я Джейми. Ты здесь впервые?",
+      ],
+      [
+        "Yes, I'm Alex. Nice to meet you!",
+        "Да, я Алекс. Приятно познакомиться!",
+      ],
+      ["You too! What do you do for fun?", "Взаимно! Чем увлекаешься?"],
+      ["I like taking photos. What about you?", "Люблю фотографировать. А ты?"],
+      [
+        "I'm into cycling. What do you usually photograph?",
+        "Я увлекаюсь велоспортом. Что ты обычно фотографируешь?",
+      ],
+      [
+        "Old buildings, mostly. Do you know any good spots?",
+        "В основном старые здания. Знаешь хорошие места?",
+      ],
+      [
+        "There's an old mill on my cycling route.",
+        "На моём веломаршруте есть старая мельница.",
+      ],
+    ],
+    tips: [
+      ["Nice to meet you.", "Подходит при первом знакомстве."],
+      ["What about you?", "Передай тот же вопрос собеседнику."],
+      ["I'm into cycling.", "Разговорный способ рассказать об интересе."],
+    ],
+    mistake:
+      "После I like не оставляй глагол в начальной форме без to. Подойдут I like taking photos и I like to take photos.",
+    tasks: [
+      {
+        label: "Имя и хобби",
+        level: "A1",
+        question: "Hi! What's your name? What do you like doing?",
+        task: "Представься как Алекс и назови одно увлечение.",
+        sample: "I'm Alex. I like drawing.",
+        hint: "drawing — рисовать, reading — читать.",
+        check: /i('m| am) alex.*i like \w+ing\b/is,
+        rule: "Ищем I'm Alex и I like с глаголом на -ing. Так можно рассказать о любимом занятии.",
+      },
+      {
+        label: "Встречный вопрос",
+        level: "A2",
+        question: "How do you spend your weekends?",
+        task: "Скажи, чем увлекаешься, и задай встречный вопрос.",
+        sample: "I'm into photography. What about you?",
+        hint: "I'm into … — я увлекаюсь …",
+        check: /i('m| am) into .*(what|how) about you/is,
+        rule: "Ищем I'm into и короткий вопрос What about you? или How about you?",
+      },
+    ],
+    next: "/speaking/interview",
+  },
+  doctor: {
+    intro:
+      "Здесь только языковая практика. По сценарию у вымышленного Сэма со вторника болит горло. Запиши Сэма на приём и расскажи, как давно это началось. Не вводи свои медицинские данные.",
+    roles: ["Сотрудник клиники", "Сэм"],
+    lines: [
+      ["Good morning. How can I help?", "Доброе утро. Чем могу помочь?"],
+      [
+        "I'd like to make an appointment, please.",
+        "Я хотел бы записаться на приём.",
+      ],
+      ["Is Thursday at ten convenient?", "В четверг в десять удобно?"],
+      ["Yes, that works for me.", "Да, мне подходит."],
+      [
+        "Hello, Sam. What brings you in today?",
+        "Здравствуйте, Сэм. Что вас сегодня привело?",
+      ],
+      [
+        "I've had a sore throat since Tuesday.",
+        "У меня со вторника болит горло.",
+      ],
+      ["So, for two days?", "То есть уже два дня?"],
+      [
+        "That's right. It started on Tuesday morning.",
+        "Верно. Всё началось во вторник утром.",
+      ],
+    ],
+    tips: [
+      ["Make an appointment.", "Записаться на приём по телефону."],
+      ["That works for me.", "Подтвердить удобное время."],
+      ["Since Tuesday.", "Назвать точку отсчёта."],
+    ],
+    mistake:
+      "Since two days смешивает начало и длительность. С днём недели используй since Tuesday, с промежутком — for two days.",
+    tasks: [
+      {
+        label: "Запись",
+        level: "A2",
+        question: "How can I help you?",
+        task: "Попроси о записи от лица Сэма. Используй make.",
+        sample: "I'd like to make an appointment.",
+        hint: "appointment — назначенная встреча или приём.",
+        check: /make an appointment/i,
+        rule: "Ищем make an appointment. Перед appointment нужен an.",
+      },
+      {
+        label: "Срок",
+        level: "B1",
+        question: "When did Sam's sore throat start?",
+        task: "Перескажи историю Сэма с помощью since Tuesday.",
+        sample: "Sam has had a sore throat since Tuesday.",
+        hint: "has had — состояние началось раньше и продолжается сейчас.",
+        check: /sam has had .*since tuesday/i,
+        rule: "Ищем Sam has had и since Tuesday. С длительностью можно сказать for two days.",
+      },
+    ],
+    next: "/dialogues/shop",
   },
 };

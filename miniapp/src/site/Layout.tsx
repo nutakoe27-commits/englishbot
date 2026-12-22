@@ -28,6 +28,7 @@ export function Footer() {
             {item.label}
           </a>
         ))}
+        <a href="/podcasts">Подкасты</a>
         <a href="/dialogues">Диалоги с переводом</a>
         <a href="/speaking/interview">Собеседование</a>
         <a href="/speaking/travel">Путешествия</a>

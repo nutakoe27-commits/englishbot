@@ -1,3 +1,4 @@
+import { Podcasts } from "./Podcasts";
 import { useEffect, useState } from "react";
 import { LandingScreen } from "../LandingScreen";
 import { LevelLanding } from "../LevelLanding";
@@ -75,7 +76,12 @@ function Speaking() {
           Подобрать уровень по тесту →
         </a>
         <Related
-          paths={["/speaking/interview", "/speaking/travel", "/dialogues"]}
+          paths={[
+            "/speaking/interview",
+            "/speaking/travel",
+            "/dialogues",
+            "/podcasts",
+          ]}
         />
       </section>
     </>
@@ -179,6 +185,8 @@ export function PublicSite(props: Props) {
           <Speaking />
         ) : path === "/android" ? (
           <Android />
+        ) : path === "/podcasts" ? (
+          <Podcasts />
         ) : pages[path] ? (
           <Situations path={path} startLevel={props.startLevel} />
         ) : (
