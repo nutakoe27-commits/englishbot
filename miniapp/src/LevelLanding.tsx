@@ -32,14 +32,13 @@ import {
   type LevelQuestion,
   type LevelResult,
 } from "./auth";
-import { LandingNav } from "./LandingNav";
+import {Header,Footer} from "./site/Layout";
+import {practiceLink} from "./site/routes";
 import { PushPrompt } from "./PushPrompt";
-import { ymHit, ymReachGoal } from "./metrika";
+import { ymReachGoal } from "./metrika";
 import "./Landing.css";
 import "./LevelLanding.css";
 
-/** Намерение «вошёл, чтобы открыть разбор» — переживает OAuth-redirect. */
-export const LEVEL_INTENT_KEY = "et_level_intent";
 /** Пройденный тест: id и уже показанный уровень. */
 const SAVE_KEY = "et_level_result";
 /** Столько же живёт состояние теста на сервере (_TEST_TTL_SEC). */
@@ -94,12 +93,12 @@ const SUBKIND_HINT: Record<string, string> = {
 
 function readSaved(): Saved | null {
   try {
-    const raw = localStorage.getItem(SAVE_KEY);
+    const raw = sessionStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const v = JSON.parse(raw) as Saved;
     if (!v?.test_id || !v?.result?.cefr) return null;
     if (Date.now() - (v.ts || 0) > SAVE_TTL_MS) {
-      localStorage.removeItem(SAVE_KEY);
+      sessionStorage.removeItem(SAVE_KEY);
       return null;
     }
     return v;
@@ -110,29 +109,11 @@ function readSaved(): Saved | null {
 
 function writeSaved(test_id: string, result: LevelResult): void {
   try {
-    localStorage.setItem(SAVE_KEY, JSON.stringify({ test_id, result, ts: Date.now() }));
+    if(!result.locked){sessionStorage.removeItem(SAVE_KEY);return}
+    sessionStorage.setItem(SAVE_KEY, JSON.stringify({ test_id, result, ts: Date.now() }));
   } catch {
     /* приватный режим — переживать вход просто нечем */
   }
-}
-
-/** Пришли ли мы сюда сразу после входа «чтобы открыть разбор». */
-function consumeClaimIntent(): boolean {
-  if (typeof window === "undefined") return false;
-  let intent = false;
-  try {
-    if (new URLSearchParams(window.location.search).get("claim") === "1") {
-      intent = true;
-      const url = new URL(window.location.href);
-      url.searchParams.delete("claim");
-      window.history.replaceState(null, "", url.pathname + (url.search || "") + url.hash);
-    }
-    if (localStorage.getItem(LEVEL_INTENT_KEY) === "1") {
-      intent = true;
-      localStorage.removeItem(LEVEL_INTENT_KEY);
-    }
-  } catch { /* private mode */ }
-  return intent;
 }
 
 type Phase = "intro" | "running" | "result";
@@ -163,10 +144,7 @@ export function LevelLanding({ authed, onLogin, onOpenApp }: Props) {
     // Глобально html/body/#root — overflow:hidden (SPA с фиксированным
     // вьюпортом). Лендингу нужен обычный скролл документа.
     document.body.classList.add("lp-active");
-    ymHit(window.location.origin + "/level", "Тест уровня английского");
     ymReachGoal("level_landing_view");
-    // Флаг возврата после входа гасим сразу, иначе он сработает ещё раз.
-    consumeClaimIntent();
     return () => { document.body.classList.remove("lp-active"); };
   }, []);
 
@@ -266,24 +244,10 @@ export function LevelLanding({ authed, onLogin, onOpenApp }: Props) {
 
   const openSignup = useCallback(() => {
     ymReachGoal("level_landing_signup_click", { cefr: result?.cefr || "" });
-    try { localStorage.setItem(LEVEL_INTENT_KEY, "1"); } catch { /* private mode */ }
     onLogin();
   }, [onLogin, result]);
 
-  const nav = (
-    <LandingNav
-      badge="тест уровня"
-      items={[
-        { label: "Главная", href: "/" },
-        { label: "Для школ английского", href: "/schools" },
-      ]}
-      cta={
-        authed
-          ? { label: "Открыть приложение", onClick: onOpenApp }
-          : { label: "Войти", onClick: onLogin }
-      }
-    />
-  );
+  const nav = <Header {...{authed,onLogin,onOpenApp}}/>;
 
   // ── Прохождение ───────────────────────────────────────────────────
   if (phase === "running" && screen) {
@@ -383,6 +347,11 @@ export function LevelLanding({ authed, onLogin, onOpenApp }: Props) {
               </div>
               <p className="lvl-meaning">{CEFR_MEANING[result.cefr]}</p>
 
+              <div className="guide-result">
+                <h2>Попробуй ответить вслух</h2>
+                <p lang="en">{result.cefr.startsWith("A")?"What’s your name? What do you like doing?":"Tell me about a challenge at work. How did you solve it?"}</p>
+                <a className="guide-link" href={practiceLink("level",result.cefr)} onClick={()=>ymReachGoal("level_practice",{level:result.cefr})}>Продолжить в разговоре · {result.cefr} →</a>
+              </div>
               {locked && !authed && (
                 <div className="lvl-locked">
                   <p className="lvl-locked__title">Уровень — это половина ответа</p>
@@ -519,9 +488,9 @@ export function LevelLanding({ authed, onLogin, onOpenApp }: Props) {
       <section className="lvl-hero">
         <div className="lp-container lvl-hero__inner">
           <span className="lp-eyebrow">Бесплатно, без регистрации</span>
-          <h1 className="lp-h1">Какой у тебя уровень английского?</h1>
+          <h1 className="lp-h1">Тест на уровень английского языка онлайн</h1>
           <p className="lvl-hero__sub">
-            Адаптивный тест по шкале CEFR. Результат — сразу на экране.
+            Проверь грамматику и словарный запас. Получишь ориентир по шкале CEFR от A1 до C1. Тест не оценивает устную речь и не выдаёт сертификат.
           </p>
           {error && <p className="lvl-error">{error}</p>}
           <button
@@ -662,37 +631,8 @@ function Accuracy() {
     <div className="lvl-accuracy">
       <h2 className="lp-h2 lp-h2--center">Насколько это точно</h2>
       <p className="lvl-accuracy__text">
-        Тест попадает точно в уровень примерно в восьми случаях из десяти, а
-        в свой или соседний — в девятнадцати из двадцати. Версия внутри
-        приложения той же длины, но часть заданий там — подкасты: она
-        дополнительно меряет понимание на слух и сохраняет результат, чтобы
-        через месяц было с чем сравнить.
+        Уровень показывает, с какими конструкциями и словами ты справляешься в заданиях с выбором ответа. Попробуй рассказать о себе без подсказки, чтобы проверить, как используешь их в речи. В полном тесте в приложении есть и задания на слух.
       </p>
     </div>
-  );
-}
-
-function Footer() {
-  return (
-    <footer className="lp-footer">
-      <div className="lp-container lp-footer__inner">
-        <div className="lp-footer__brand">
-          <span className="lp-brand__dot" aria-hidden />
-          <span>English Tutor</span>
-        </div>
-        <div className="lp-footer__links">
-          <a href="/">Главная</a>
-          <a href="/schools">Для школ английского</a>
-          <a href="/oferta.html" target="_blank" rel="noreferrer">Публичная оферта</a>
-          <a href="/privacy.html" target="_blank" rel="noreferrer">Политика конфиденциальности</a>
-          <a href="/terms.html" target="_blank" rel="noreferrer">Условия использования</a>
-          <a href="https://t.me/kmo_ai" target="_blank" rel="noreferrer">Канал @kmo_ai</a>
-          <a href="https://t.me/kmo_ai_english_bot" target="_blank" rel="noreferrer">Telegram-бот</a>
-        </div>
-        <div className="lp-footer__copyright">
-          © {new Date().getFullYear()} English Tutor
-        </div>
-      </div>
-    </footer>
   );
 }

@@ -119,7 +119,7 @@ export function SubscribeScreen({ onClose, onPaid, initialReturnPaymentId, initi
   }, [returnPaymentId, returnStatus, onPaid]);
 
   // Одинаковая проверка для ручного ввода и ссылки с промокодом.
-  const applyPromo = useCallback(async (code: string, alive = () => true) => {
+  const applyPromo = useCallback(async (code: string, alive: () => boolean = () => true) => {
     if (!code) return;
     setPromoBusy(true);
     setPromoApplied(null);

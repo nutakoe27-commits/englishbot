@@ -11,9 +11,10 @@
  * lucide-иконки.
  */
 
-import { useEffect, useState } from "react";
+import {ymReachGoal} from "./metrika";
+import { useState } from "react";
 import {
-  extractYandexCallback,
+
   loginNative,
   registerNative,
   startVkFlow,
@@ -30,33 +31,25 @@ import { isAppMode } from "./appMode";
 
 interface Props {
   onAuthed: () => void;
+  onCancel?: () => void;
+  beforeOAuth?: () => void;
+  register?: boolean;
+  oauthError?: string;
 }
 
 type Tab = "login" | "register";
 
-export function LoginScreen({ onAuthed }: Props) {
-  const [error, setError] = useState<string>("");
+export function LoginScreen({ onAuthed,onCancel,beforeOAuth,oauthError,register=false }: Props) {
+  const [error, setError] = useState<string>(oauthError?_oauthErrorMessage(oauthError):"");
   const [busy, setBusy] = useState<boolean>(false);
-  const [tab, setTab] = useState<Tab>("login");
+  const [tab, setTab] = useState<Tab>(register?"register":"login");
   const [email, setEmail] = useState<string>("");
   const [password, setPassword] = useState<string>("");
   const [firstName, setFirstName] = useState<string>("");
   // Форма email/пароля свёрнута за кнопкой — основной путь через сервисы.
-  const [emailOpen, setEmailOpen] = useState<boolean>(false);
+  const [emailOpen, setEmailOpen] = useState(register);
 
   useLucide(`${tab}-${busy}-${!!error}-${emailOpen}`);
-
-  useEffect(() => {
-    const r = extractYandexCallback();
-    if (!r) return;
-    if (r.jwt && r.mode === "login") {
-      onAuthed();
-      return;
-    }
-    if (r.error) {
-      setError(_oauthErrorMessage(r.error, r.provider === "vk" ? (r.via ? VK_VIA_LABEL[r.via] : "VK ID") : "Яндекс"));
-    }
-  }, [onAuthed]);
 
   const startVk = async (via: VkVia) => {
     if (busy) return;
@@ -67,6 +60,7 @@ export function LoginScreen({ onAuthed }: Props) {
         setError(`Не удалось запустить вход через ${VK_VIA_LABEL[via]}. Попробуй ещё раз.`);
         return;
       }
+      beforeOAuth?.();
       window.location.href = r.url;
     } finally { setBusy(false); }
   };
@@ -80,6 +74,7 @@ export function LoginScreen({ onAuthed }: Props) {
         setError("Не удалось запустить вход через Яндекс. Попробуй ещё раз.");
         return;
       }
+      beforeOAuth?.();
       window.location.href = r.url;
     } finally { setBusy(false); }
   };
@@ -92,7 +87,7 @@ export function LoginScreen({ onAuthed }: Props) {
       const r = tab === "login"
         ? await loginNative(email, password)
         : await registerNative(email, password, firstName.trim() || undefined);
-      if (r.ok) { onAuthed(); return; }
+      if (r.ok) { if(tab==="register") ymReachGoal("registration"); onAuthed(); return; }
       if (r.error === "bad_credentials") setError("Неверный email или пароль.");
       else if (r.error === "email_taken") setError("Этот email уже зарегистрирован. Войди по нему.");
       else if (r.error === "bad_email") setError("Введи корректный email.");
@@ -105,6 +100,7 @@ export function LoginScreen({ onAuthed }: Props) {
   return (
     <div className="login-v2">
       <div className="login-v2__card">
+        {onCancel && <button className="lp-btn lp-btn--ghost" onClick={onCancel}>← Вернуться без входа</button>}
         <div className="login-v2__brand">
           <LogoBox size={44} />
           <div className="login-v2__brand-text">
@@ -114,7 +110,7 @@ export function LoginScreen({ onAuthed }: Props) {
         </div>
 
         <SerifH as="h1" size={28} className="login-v2__title">
-          Вход в English Tutor
+          {register && tab==="register" ? "Регистрация в English Tutor" : "Вход в English Tutor"}
         </SerifH>
         <p className="login-v2__subtitle">
           Говори, слушай, учи грамматику и слова с AI-репетитором. Войди, чтобы

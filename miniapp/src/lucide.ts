@@ -28,6 +28,11 @@ declare global {
  *  операций на больших списках → зависание/краш мобильного WebView). */
 let _iconsScheduled = false;
 export function renderIcons(): void {
+  if (!window.lucide && !document.getElementById("lucide-lib")) {
+    const tag=document.createElement("script");
+    tag.id="lucide-lib";tag.src="/lucide.min.js";tag.onload=renderIcons;
+    document.head.appendChild(tag);
+  }
   if (_iconsScheduled) return;
   _iconsScheduled = true;
   requestAnimationFrame(() => {

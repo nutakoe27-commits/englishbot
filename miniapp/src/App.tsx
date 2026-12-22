@@ -188,19 +188,26 @@ function pcm16ToFloat32(buffer: ArrayBuffer): Float32Array<ArrayBuffer> {
 
 import type { GuidedModule } from "./learningApi";
 
+import {topics, type Lesson} from "./site/routes";
 interface AppProps {
+  lesson?: Lesson;
   course?: GuidedModule;
   onExit?: () => void;
 }
 
-export default function App({ onExit, course }: AppProps = {}) {
+export default function App({ onExit, course,lesson }: AppProps = {}) {
+  const firstVoice=useRef(false);
   const [appState, setAppState] = useState<AppState>("idle");
   const [conversationStarted, setConversationStarted] = useState(false);
   const [dialogLog, setDialogLog] = useState<DialogEntry[]>([]);
   const [statusText, setStatusText] = useState<string>("Getting ready…");
   const [errorMsg, setErrorMsg] = useState<string>("");
   // Настройки тьютора (уровень, роль, длина, исправления)
-  const [settings, setSettings] = useState<TutorSettings>(() => ({...loadSettings(),...(course ? {level:course.level} : {})}));
+  const [settings, setSettings] = useState<TutorSettings>(() => ({
+    ...loadSettings(),...(course ? {level:course.level} : {}),
+    ...(lesson ? {level:lesson.level,role:"custom" as const,
+      roleCustom:(lesson.reverse ? topics[lesson.id].partner : topics[lesson.id].next?.[lesson.step]) || topics[lesson.id].role} : {})
+  }));
   const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
   // Экран «Мои слова» (юзер добавляет слова, которые сейчас учит).
   const [wordsOpen, setWordsOpen] = useState<boolean>(false);
@@ -720,6 +727,10 @@ export default function App({ onExit, course }: AppProps = {}) {
                   ? msg.correction_original
                   : null,
               );
+              if (msg.role === "user" && settingsRef.current.mode==="voice" && !firstVoice.current) {
+                firstVoice.current=true;
+                ymReachGoal("first_voice_answer", {exercise:lesson?.id,level:settingsRef.current.level});
+              }
               if (msg.role === "tutor") setChatThinking(false);
             } else if (msg.type === "thinking") {
               setChatThinking(true);
@@ -1379,7 +1390,8 @@ export default function App({ onExit, course }: AppProps = {}) {
       {/* Стабильный футер — разный для voice / chat режимов */}
       {!conversationStarted ? (
         <footer className="tutor-controls conversation-start">
-          <p>{isChatMode ? "Текстовый чат · без микрофона" : "Голосовой разговор · понадобится микрофон"}</p>
+          {lesson && <strong data-scenario={lesson.id}>Продолжение · {topics[lesson.id].title} · {settings.level} · шаг {lesson.step+1}{lesson.reverse?" · смена ролей":""}</strong>}
+          <p>{isChatMode ? "Текстовый чат · без микрофона" : "Голосовой разговор · записи отправляются на распознавание"}</p>
           <button type="button" className="btn btn--primary" onClick={() => setConversationStarted(true)}>Начать разговор</button>
         </footer>
       ) : isChatMode ? (

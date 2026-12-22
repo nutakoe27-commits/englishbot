@@ -1,3 +1,4 @@
+import {isAppMode} from "./appMode";
 // ModeSelector.tsx — стартовый экран mini-app: выбор режима тренировки.
 // Speaking — существующий голосовой тьютор; Listening — генерация подкаста.
 // v2-стиль: warm cream surfaces, RichModeCard с illustrations, StatTile из
@@ -27,6 +28,7 @@ const API_BASE =
   "https://api-english.krichigindocs.ru";
 
 interface Props {
+  payment?:string;
   onPick: (mode: Mode) => void;
   onLoggedOut?: () => void;
 }
@@ -39,7 +41,7 @@ interface MeStats {
   achievements_total: number;
 }
 
-export function ModeSelector({ onPick }: Props) {
+export function ModeSelector({ onPick,payment }: Props) {
   const flags = useContext(TrainingAvailability);
   const [userName, setUserName] = useState<string>("there");
   const [stats, setStats] = useState<MeStats | null>(null);
@@ -55,38 +57,8 @@ export function ModeSelector({ onPick }: Props) {
   const [learningEnabled, setLearningEnabled] = useState(false);
   // Если юзер вернулся с ЮKassa — в URL ?payment_id=N. Открываем SubscribeScreen
   // в режиме «return» с поллингом статуса.
-  const [returnPaymentId, setReturnPaymentId] = useState<number | null>(() => {
-    if (typeof window === "undefined") return null;
-    const p = new URLSearchParams(window.location.search);
-    const v = p.get("payment_id");
-    return v && !isNaN(Number(v)) ? Number(v) : null;
-  });
-  // Из бота приходит ссылка ?subscribe=1 — открываем тарифы сразу, чтобы
-  // человек не искал их в Профиле.
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const p = new URLSearchParams(window.location.search);
-    if (p.get("subscribe") !== "1") return;
-    setSubscribeOpen(true);
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.delete("subscribe");
-      window.history.replaceState(
-        null, "", url.pathname + (url.search ? url.search : "") + url.hash,
-      );
-    } catch { /* ignore */ }
-  }, []);
-
-  useEffect(() => {
-    if (returnPaymentId == null) return;
-    // Открываем SubscribeScreen и чистим query, чтобы при reload не открывалось снова.
-    setSubscribeOpen(true);
-    try {
-      const url = new URL(window.location.href);
-      url.searchParams.delete("payment_id");
-      window.history.replaceState(null, "", url.pathname + (url.search ? url.search : "") + url.hash);
-    } catch { /* ignore */ }
-  }, [returnPaymentId]);
+  const [returnPaymentId, setReturnPaymentId] = useState<number|null>(()=>payment?Number(payment):null);
+  useEffect(()=>{if(returnPaymentId)setSubscribeOpen(true)},[returnPaymentId]);
 
   useEffect(() => {
     try { WebApp.ready(); } catch { /* старые клиенты */ }
@@ -101,7 +73,7 @@ export function ModeSelector({ onPick }: Props) {
     // Если онбординг ещё не пройден (новый юзер) — открываем модалку.
     void fetchMe().then((me) => {
       if (!user?.first_name && me?.first_name) setUserName(me.first_name);
-      if (me && me.tutorial_done === false) {
+      if (!payment && me && me.tutorial_done === false) {
         setOnboardingAuto(true);
       }
       setCefr(me?.cefr_level || null);
@@ -134,6 +106,7 @@ export function ModeSelector({ onPick }: Props) {
       />
 
       <main className="mode-selector__main">
+        {!isAppMode() && !WebApp.initData && <nav className="study-links" aria-label="Сайт"><a href="/">На сайт</a><a href="/schools">Для школ</a><a href="/android">Как установить</a></nav>}
         <LevelProgressBar />
         <CourseHomeCard onOpen={() => onPick("learning")} onAvailability={setLearningEnabled} />
         <SerifH as="h1" size={32}>Что тренируем сегодня?</SerifH>

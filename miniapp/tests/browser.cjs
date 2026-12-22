@@ -12,7 +12,7 @@ async function launch(run){
   await context.route('**/*',route=>{
     const url=new URL(route.request().url());
     if(url.origin===base)return route.continue();
-    if(url.pathname.includes('pricing'))return route.fulfill({status:503,json:{}}); if(url.pathname.startsWith('/api/'))return route.fulfill({json:url.pathname==='/api/me/progress'?{streak:{current:1},total_minutes:2,total_words:3}:url.pathname==='/api/auth/me'?{id:1,has_subscription:true,tutorial_done:true}:{}});
+    if(url.pathname==='/api/me/level')return route.fulfill({json:{level:1,lifetime_points:0,into_level:0,level_span:25,progress_pct:0}}); if(url.pathname.includes('pricing'))return route.fulfill({status:503,json:{}}); if(url.pathname.startsWith('/api/'))return route.fulfill({json:url.pathname==='/api/me/progress'?{streak:{current:1},total_minutes:2,total_words:3}:url.pathname==='/api/auth/me'?{id:1,first_name:'Alex',has_subscription:true,tutorial_done:true}:{}});
     return route.abort();
   });
   await run(context,base,browser);

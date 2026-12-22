@@ -19,8 +19,8 @@ ARG VITE_MYTRACKER_ID=
 ENV VITE_MYTRACKER_ID=$VITE_MYTRACKER_ID
 
 # Устанавливаем зависимости
-COPY package.json ./
-RUN npm install --no-audit --no-fund
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
 
 # Копируем исходники и собираем
 COPY . .

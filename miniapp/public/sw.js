@@ -23,7 +23,7 @@
 
 // Версию поднимать при изменении набора предкешируемых файлов — старый кеш
 // целиком удаляется в activate.
-const CACHE = "et-v1";
+const CACHE = "et-v2";
 const OFFLINE_URL = "/offline.html";
 const PRECACHE = [OFFLINE_URL, "/icon-192.png", "/favicon.svg"];
 
@@ -40,7 +40,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith("et-") && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
@@ -116,7 +116,8 @@ self.addEventListener("push", (event) => {
 
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const target = (event.notification.data && event.notification.data.url) || "/";
+  const raw = new URL(event.notification.data?.url || "/", self.location.origin);
+  const target = raw.origin !== self.location.origin || raw.href === self.location.origin + "/" ? "/app" : raw.href;
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((list) => {
       // Уже открытая вкладка приложения — переиспользуем её, а не плодим новые.

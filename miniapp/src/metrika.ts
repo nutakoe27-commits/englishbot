@@ -1,16 +1,4 @@
-/**
- * metrika.ts — аналитика: Yandex.Metrika (counter 109924904) + VK MyTracker.
- *
- * Метрика инициализируется в index.html (тег <script>). MyTracker — здесь,
- * в initMyTracker(): счётчик включается только если на этапе сборки задан
- * VITE_MYTRACKER_ID, иначе все вызовы no-op. Так стенд без ID не шлёт
- * мусор в боевой проект.
- *
- * ymHit / ymReachGoal шлют событие в ОБА счётчика: набор целей в MyTracker
- * один в один повторяет Метрику, без правок в местах вызова. Если скрипт
- * счётчика не загрузился (adblock, сеть) — вызовы молча no-op'нут.
- */
-
+import {pages,topics} from "./site/routes";
 import { isAppMode } from "./appMode";
 
 const COUNTER_ID = 109924904;
@@ -57,8 +45,8 @@ function platform(): string {
 export function initMyTracker(): void {
   if (!MT_ID || typeof document === "undefined") return;
   const w = window as Window & { _tmr?: Record<string, unknown>[] };
-  const q = (w._tmr = (w._tmr as Record<string, unknown>[]) || []);
-  q.push({ id: MT_ID, type: "pageView", start: Date.now() });
+  w._tmr = (w._tmr as Record<string, unknown>[]) || [];
+
   if (document.getElementById("tmr-code")) return;
   const s = document.createElement("script");
   s.type = "text/javascript";
@@ -70,52 +58,63 @@ export function initMyTracker(): void {
   else document.head.appendChild(s);
 }
 
-/** Привязать события к аккаунту (customUserId в MyTracker): один человек
- *  с телефона и ноутбука считается одним пользователем. Повторный вызов с
- *  тем же id ничего не делает. */
-let _mtUser = "";
-export function mtSetUser(userId: number | string | null | undefined): void {
-  const q = tmr();
-  const id = userId === null || userId === undefined ? "" : String(userId);
-  if (!q || !id || id === _mtUser) return;
-  _mtUser = id;
-  q.push({ type: "setUserID", userid: id });
-}
+let route="/app",channel="unknown",session="pending",lastHit="";
+const seen=new Set<string>();
+export function setSession(member:boolean){session=member?"member":"guest"}
+const safePath=(path:string)=>Object.prototype.hasOwnProperty.call(pages,path)||["/app","/subscribe","/subscribe/thanks"].includes(path)?path:"/404";
 
-/** Виртуальный pageview — для SPA-навигации (открытие модалок и экранов). */
-export function ymHit(url: string, title?: string): void {
-  const fn = ym();
-  if (fn) {
-    fn(COUNTER_ID, "hit", url, {
-      title: title || (typeof document !== "undefined" ? document.title : ""),
-      referer: typeof document !== "undefined" ? document.referrer : "",
-    });
-  }
-  const q = tmr();
-  if (q) q.push({ id: MT_ID, type: "pageView", url, start: Date.now() });
+function source(incoming:URL){
+  const p=incoming.searchParams;
+  let host="";
+  try{host=new URL(document.referrer).hostname}catch{/* no referrer */}
+  if(host===incoming.hostname)return "";
+  if(p.has("yclid")||/^(paid|cpc|ppc)$/i.test(p.get("utm_medium")||""))return "paid";
+  if(p.has("utm_source"))return "campaign";
+  if(/(^|\.)ya(ndex)?\.ru$/i.test(host))return "yandex";
+  return host?"referral":"unknown";
 }
-
-/** Достижение цели. Параметры опциональны: в Метрике попадут в отчёт
- *  «Параметры визитов», в MyTracker — в параметры события. Для оплаты
- *  (amount_rub) сумма уходит ещё и как value — это выручка в MyTracker. */
-export function ymReachGoal(goalName: string, params?: Record<string, unknown>): void {
-  const fn = ym();
-  if (fn) {
-    if (params) fn(COUNTER_ID, "reachGoal", goalName, params);
-    else fn(COUNTER_ID, "reachGoal", goalName);
+export function initAnalytics(incoming:URL,path:string){
+  route=safePath(path);
+  const first=source(incoming);
+  try{
+    const key="et_source_v1";
+    const stored=sessionStorage.getItem(key)||"";
+    const valid=["paid","campaign","yandex","referral","unknown"].includes(stored);
+    channel=valid?stored:first||"unknown";
+    sessionStorage.setItem(key,channel);
+  }catch{channel=first||"unknown"}
+  // No automatic page view, click capture, form tracking or session replay.
+  // The application has already consumed identity, attribution and return data.
+  if(location.hostname==="englishbot.krichigindocs.ru" && !ym()){
+    const w=window as Window & {ym?:YmFn};
+    const queue=Object.assign(function(...args:unknown[]){queue.a.push(args)},{a:[] as unknown[][],l:Date.now()});
+    w.ym=queue;
+    const script=document.createElement("script");
+    script.async=true;script.src="https://mc.yandex.ru/metrika/tag.js?id="+COUNTER_ID;
+    document.head.appendChild(script);
   }
-  const q = tmr();
-  if (q) {
-    const ev: Record<string, unknown> = {
-      id: MT_ID,
-      type: "reachGoal",
-      goal: goalName,
-      params: { platform: platform(), ...(params || {}) },
-    };
-    const amount = Number(params?.amount_rub);
-    if (goalName === "subscription_paid" && Number.isFinite(amount) && amount > 0) {
-      ev.value = amount;
-    }
-    q.push(ev);
+  ym()?.(COUNTER_ID,"init",{defer:true,webvisor:false,clickmap:false,trackLinks:false,referrer:"",url:location.origin+route});
+  initMyTracker();
+  ymHit(route);
+}
+export function ymHit(url:string,title?:string){
+  const path=safePath(new URL(url,location.origin).pathname);
+  if(lastHit===path)return;
+  lastHit=path;
+  const clean=location.origin+path;
+  ym()?.(COUNTER_ID,"hit",clean,{title:title||pages[path]?.[0]||"English Tutor",referer:""});
+  tmr()?.push({id:MT_ID,type:"pageView",url:clean,referrer:"",start:Date.now()});
+}
+export function ymReachGoal(name:string,params:Record<string,unknown>={}){
+  if(["public_view","landing_view","level_landing_view","schools_landing_view","auth_success","scenario_restored","first_voice_answer"].includes(name)){
+    if(seen.has(name))return;
+    seen.add(name);
   }
+  const safe:Record<string,string>={route,channel,session,platform:platform(),device:window.innerWidth<768?"mobile":"desktop"};
+  const level=String(params.level||params.cefr||"");
+  if(/^(A[12]|B[12]|C1)$/.test(level))safe.level=level;
+  const exercise=String(params.exercise||"");
+  if(Object.prototype.hasOwnProperty.call(topics,exercise))safe.exercise=exercise;
+  ym()?.(COUNTER_ID,"reachGoal",name,safe);
+  tmr()?.push({id:MT_ID,type:"reachGoal",goal:name,params:safe});
 }

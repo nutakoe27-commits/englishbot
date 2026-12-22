@@ -11,7 +11,6 @@
  * Нативная регистрация email+password — PR-2 серии 0021.
  */
 
-import { mtSetUser } from "./metrika";
 import { getInstallId, linkInstall } from "./mtInstall";
 
 export const API_BASE =
@@ -84,7 +83,14 @@ export function installFetchAuth(): void {
     } catch {
       /* если что-то пошло не так — отдаём оригинальный fetch без правок */
     }
+    const sentToken=getToken();
     return orig(input, init).then(response => {
+      if(response.status===401 && sentToken && sentToken===getToken() &&
+         new URL(response.url || window.location.href).origin===new URL(API_BASE).origin &&
+         !response.url.includes("/api/auth/")){
+        clearToken();
+        window.dispatchEvent(new Event("et:expired"));
+      }
       if (response.status === 402) void response.clone().json().then(data => {
         if (data.detail === 'subscription_required') window.dispatchEvent(new CustomEvent('subscription:open', {detail:'access'}));
       }).catch(() => {});
@@ -754,7 +760,6 @@ export async function fetchMe(): Promise<MeInfo | null> {
     const res = await fetch(`${API_BASE}/api/auth/me`);
     if (!res.ok) return null;
     const me = (await res.json()) as MeInfo;
-    mtSetUser(me?.id);
     void linkInstall(me?.id, API_BASE);
     return me;
   } catch {
@@ -798,12 +803,11 @@ export function logout(): void {
 export async function verifySession(): Promise<boolean> {
   if (!getToken()) return false;
   try {
-    const res = await fetch(`${API_BASE}/api/auth/me`);
+    const res = await fetch(`${API_BASE}/api/auth/me`, {signal:AbortSignal.timeout(8500),cache:"no-store"});
     if (res.ok) {
       // Сразу привязываем аналитику к аккаунту — до первой цели.
       try {
         const uid = ((await res.json()) as MeInfo)?.id;
-        mtSetUser(uid);
         void linkInstall(uid, API_BASE);
       } catch { /* тело не JSON */ }
       return true;
@@ -811,8 +815,7 @@ export async function verifySession(): Promise<boolean> {
     if (res.status === 401) clearToken();
     return false;
   } catch {
-    // Сеть недоступна — не разлогиниваем, считаем токен валидным оптимистично.
-    return true;
+    return false;
   }
 }
 

@@ -14,25 +14,13 @@
  */
 
 import { useEffect } from "react";
-import { ymHit, ymReachGoal } from "./metrika";
-import { LandingNav } from "./LandingNav";
+import { ymReachGoal } from "./metrika";
+import {Header,Footer,type Visitor} from "./site/Layout";
 import "./Landing.css";
 
-interface Props {
-  /** Юзер кликнул CTA «Попробовать» — открыть LoginScreen. */
-  onStartTrial: () => void;
-  /** Возвращающийся юзер «У меня есть аккаунт» — тоже LoginScreen. */
-  onLogin: () => void;
-  /**
-   * «Оплатить сразу»: тоже ведёт на вход, но после регистрации человек
-   * попадает не на главный экран, а сразу на тарифы. Часть людей приходит
-   * уже решившими — заставлять их сначала пройти бесплатный период и
-   * потом искать оплату значит терять их на ровном месте.
-   */
-  onBuyNow: () => void;
-}
-
-export function LandingScreen({ onStartTrial, onLogin, onBuyNow }: Props) {
+export function LandingScreen({authed,onLogin,onOpenApp}:Visitor) {
+  const onStartTrial=()=>location.assign("/subscribe");
+  const onBuyNow=onStartTrial;
   useEffect(() => {
     // Глобально html/body/#root имеют overflow:hidden (для SPA-приложения с
     // фиксированным viewport). На лендинге нужен обычный скролл документа —
@@ -40,7 +28,7 @@ export function LandingScreen({ onStartTrial, onLogin, onBuyNow }: Props) {
     document.body.classList.add("lp-active");
 
     // Виртуальный pageview для отдельной страницы в Метрике.
-    ymHit(window.location.origin + "/landing", "Лендинг — English Tutor");
+
     ymReachGoal("landing_view");
 
     // Цель «доскролл до прайсинга» — индикатор реального интереса.
@@ -73,8 +61,23 @@ export function LandingScreen({ onStartTrial, onLogin, onBuyNow }: Props) {
 
   return (
     <div className="lp">
-      <Header onLogin={onLogin} onCta={() => handleCta("header")} />
-      <Hero onCta={() => handleCta("hero")} onBuy={() => handleBuy("hero")} />
+      <Header {...{authed,onLogin,onOpenApp}}/>
+      <main className="lp-container guide-hero">
+        <div>
+          <h1 className="lp-h1">ИИ-репетитор по английскому с разбором ошибок на русском</h1>
+          <p>Говори вслух или пиши в чат. Разбери одну фразу, попробуй ещё раз и используй её в разговоре.</p>
+          <a className="lp-btn lp-btn--primary lp-btn--lg" href={authed?"/app":"/speaking"} onClick={()=>ymReachGoal("landing_cta_click")}>{authed?"Продолжить занятия":"Попробовать диалог"} →</a>
+          <a className="guide-link" href="/level">Пройти тест уровня</a>
+        </div>
+        <div className="guide-paper">
+          <span className="guide-kicker">Разговор с другом</span>
+          <p lang="en">Shall we take the train?</p>
+          <p className="guide-mine" lang="en">I <del>am</del> agree</p>
+          <h2 lang="en">I agree</h2>
+          <p><i>Agree</i> уже глагол и означает «соглашаться». Скажи <b>I agree</b>. А с прилагательным <i>ready</i> связка нужна — <b>I am ready</b>.</p>
+        </div>
+      </main>
+      <div className="lp-container guide-strip"><a href="/speaking">Голосовая практика →</a><a href="/android">Установить приложение →</a><a href="/schools">Для школ →</a></div>
       <PainSolution />
       <KillerFeature />
       <Modes />
@@ -91,61 +94,6 @@ export function LandingScreen({ onStartTrial, onLogin, onBuyNow }: Props) {
       />
       <Footer />
     </div>
-  );
-}
-
-/* ─── Header ─────────────────────────────────────────────────────────── */
-function Header({ onLogin, onCta }: { onLogin: () => void; onCta: () => void }) {
-  // Шапка общая с лендингом школ: на телефоне ссылки уезжают в выдвижное меню.
-  return (
-    <LandingNav
-      items={[
-        { label: "Тест уровня", href: "/level" },
-        { label: "Для школ", href: "/schools" },
-        { label: "Войти", onClick: onLogin },
-      ]}
-      cta={{ label: "Попробовать", onClick: onCta }}
-    />
-  );
-}
-
-/* ─── Hero ───────────────────────────────────────────────────────────── */
-function Hero({ onCta, onBuy }: { onCta: () => void; onBuy: () => void }) {
-  return (
-    <section className="lp-hero">
-      <div className="lp-container lp-hero__inner">
-        <div className="lp-hero__text">
-          <h1 className="lp-h1">
-            Заговори на английском,<br />
-            а не молчи
-          </h1>
-          <p className="lp-hero__sub">
-            Голосовая практика с ИИ — каждый день по 15 минут. Знаешь слова и
-            грамматику, но язык немеет в разговоре? Тренируйся вслух с
-            ИИ-собеседником, который объясняет ошибки <b>по-русски</b>, а не
-            просто исправляет.
-          </p>
-          <div className="lp-cta-pair">
-            <button type="button" className="lp-btn lp-btn--primary lp-btn--lg" onClick={onCta}>
-              Начать за 1 ₽
-            </button>
-            <button type="button" className="lp-btn lp-btn--ghost lp-btn--md" onClick={onBuy}>
-              Оплатить сразу
-            </button>
-          </div>
-          <p className="lp-hero__note">
-            Первые 7 дней за 1 ₽ при первом подключении. Затем — ежемесячное автопродление.
-          </p>
-          <div className="lp-hero__proof">
-            <span className="lp-hero__proof-dot" aria-hidden />
-            Уже <b>2 000+ учеников</b> тренируют речь с English Tutor
-          </div>
-        </div>
-        <div className="lp-hero__visual">
-          <ScreenshotFrame src="/screenshots/main.png" alt="Главный экран English Tutor — выбор режима" />
-        </div>
-      </div>
-    </section>
   );
 }
 
@@ -271,7 +219,7 @@ function SocialProof() {
   return (
     <section className="lp-section lp-social">
       <div className="lp-container">
-        <h2 className="lp-h2 lp-h2--center">Что говорят 2 000+ учеников</h2>
+        <h2 className="lp-h2 lp-h2--center">Отзывы учеников</h2>
         <div className="lp-social__grid">
           <Review name="Вячеслав К." level="">
             Классная история. Спасибо за <b>20 минут — это уже больше, чем в
@@ -318,7 +266,7 @@ function Pricing({
       <div className="lp-container">
         <h2 className="lp-h2 lp-h2--center">Стоимость</h2>
         <p className="lp-section__sub">
-          При первом подключении доступны 7 дней за 1 ₽ с ежемесячным автопродлением.
+          При первой личной покупке можно выбрать 7 дней за 1 ₽. Затем автоматически списывается 999 ₽ каждые 30 дней до отмены.
           Сумма и период списаний указаны перед оплатой. Отмена — в профиле.
         </p>
         <div className="lp-plans">
@@ -335,7 +283,7 @@ function Pricing({
             title="Месячный"
             price="999 ₽"
             period="30 дней"
-            hint="Самый частый выбор"
+            hint="Доступ на 30 дней"
             onCta={onCta}
             onBuy={() => onBuy("monthly")}
             ctaLabel="Начать за 1 ₽"
@@ -388,7 +336,7 @@ function PlanCard({
           className="lp-btn lp-btn--link lp-btn--sm"
           onClick={onBuy}
         >
-          Оплатить сразу — {price}
+          Посмотреть тарифы — {price}
         </button>
       </div>
     </div>
@@ -420,8 +368,7 @@ function Faq() {
       q: "Как происходит оплата? Это безопасно?",
       a: <>Оплата картой через <b>ЮKassa</b> (тот же сервис, что у
         Avito, Яндекс.Маркет, OZON). Электронный чек по 54-ФЗ
-        автоматически придёт на твой email. Отмена подписки — в один
-        тап в Аккаунте, никаких списаний без твоего ведома.</>,
+        автоматически придёт на твой email. Отмена подписки — в профиле в разделе «Управление подпиской».</>,
     },
     {
       q: "Я могу заниматься в Telegram?",
@@ -463,7 +410,7 @@ function FinalCta({ onCta, onBuy }: { onCta: () => void; onBuy: () => void }) {
             Начать за 1 ₽
           </button>
           <button type="button" className="lp-btn lp-btn--ghost lp-btn--md" onClick={onBuy}>
-            Оплатить сразу
+            Посмотреть тарифы
           </button>
         </div>
         <p className="lp-final__note">
@@ -473,38 +420,6 @@ function FinalCta({ onCta, onBuy }: { onCta: () => void; onBuy: () => void }) {
     </section>
   );
 }
-
-/* ─── Footer ─────────────────────────────────────────────────────────── */
-function Footer() {
-  return (
-    <footer className="lp-footer">
-      <div className="lp-container lp-footer__inner">
-        <div className="lp-footer__brand">
-          <span className="lp-brand__dot" aria-hidden />
-          <span>English Tutor</span>
-        </div>
-        <div className="lp-footer__links">
-          <a href="/angliyskiy-s-ii.html">Как учиться с ИИ-репетитором</a>
-          <a href="/level">Тест уровня английского</a>
-          <a href="/schools">Для школ английского</a>
-          <a href="https://t.me/NuTak0e" target="_blank" rel="noreferrer">
-            Нет возможности оплатить?
-          </a>
-          <a href="/oferta.html" target="_blank" rel="noreferrer">Публичная оферта</a>
-          <a href="/privacy.html" target="_blank" rel="noreferrer">Политика конфиденциальности</a>
-          <a href="/terms.html" target="_blank" rel="noreferrer">Условия использования</a>
-          <a href="https://t.me/kmo_ai" target="_blank" rel="noreferrer">Канал @kmo_ai</a>
-          <a href="https://t.me/kmo_ai_english_bot" target="_blank" rel="noreferrer">Telegram-бот</a>
-        </div>
-        <div className="lp-footer__copyright">
-          © {new Date().getFullYear()} English Tutor
-        </div>
-      </div>
-    </footer>
-  );
-}
-
-/* ─── Скриншот в стилизованной рамке ─────────────────────────────────── */
 function ScreenshotFrame({ src, alt, caption }: { src: string; alt: string; caption?: string }) {
   return (
     <figure className="lp-shot">

@@ -25,39 +25,17 @@ import {
   type OrgPricing,
 } from "./auth";
 import { fetchMe } from "./auth";
-import { LandingNav } from "./LandingNav";
-import { ymHit, ymReachGoal } from "./metrika";
+import {Header,Footer} from "./site/Layout";
+import { ymReachGoal } from "./metrika";
 import "./Landing.css";
 
 const OFFER_URL = "/oferta-school.html";
-const SCHOOLS_INTENT_KEY = "et_schools_intent";
-
-/** Пришли ли мы сюда сразу после входа «чтобы подключить школу». */
-function consumeConnectIntent(): boolean {
-  if (typeof window === "undefined") return false;
-  let intent = false;
-  try {
-    if (new URLSearchParams(window.location.search).get("connect") === "1") {
-      intent = true;
-      // Чистим URL, чтобы флаг не срабатывал при перезагрузке страницы.
-      const url = new URL(window.location.href);
-      url.searchParams.delete("connect");
-      window.history.replaceState(null, "", url.pathname + (url.search || "") + url.hash);
-    }
-    if (localStorage.getItem(SCHOOLS_INTENT_KEY) === "1") {
-      intent = true;
-      localStorage.removeItem(SCHOOLS_INTENT_KEY);
-    }
-  } catch { /* private mode */ }
-  return intent;
-}
-
 const CALC_KEY = "et_schools_calc";
 
 /** Сохранённый выбор пакета (переживает перезагрузку при входе). */
 function readSaved(): { seats: number; months: number } {
   try {
-    const raw = localStorage.getItem(CALC_KEY);
+    const raw = typeof window==="undefined"?null:localStorage.getItem(CALC_KEY);
     if (raw) {
       const v = JSON.parse(raw) as { seats?: number; months?: number };
       const seats = Number(v.seats);
@@ -108,13 +86,14 @@ function plural(n: number, one: string, few: string, many: string): string {
 }
 
 interface Props {
-  onLogin: () => void;
+  onLogin: (connect?:boolean) => void;
+  connect?: boolean; payment?:string;
   /** Юзер уже вошёл — показываем выход в приложение вместо «Войти». */
   authed?: boolean;
   onOpenApp?: () => void;
 }
 
-export function SchoolsLanding({ onLogin, authed: authedProp, onOpenApp }: Props) {
+export function SchoolsLanding({ onLogin, authed: authedProp, onOpenApp,connect,payment }: Props) {
   const [pricing, setPricing] = useState<OrgPricing>(FALLBACK);
   // Выбор сохраняем: вход через Яндекс перезагружает страницу, и без этого
   // управляющий возвращается к дефолтам, потеряв подобранный пакет.
@@ -122,7 +101,7 @@ export function SchoolsLanding({ onLogin, authed: authedProp, onOpenApp }: Props
   const [months, setMonths] = useState<number>(() => readSaved().months);
   // Вернулись после входа с намерением подключить школу — форма сразу открыта.
   const [formOpen, setFormOpen] = useState<boolean>(
-    () => consumeConnectIntent() && !!getToken(),
+    () => !!connect,
   );
   const [schoolName, setSchoolName] = useState("");
   const [person, setPerson] = useState("");
@@ -139,13 +118,7 @@ export function SchoolsLanding({ onLogin, authed: authedProp, onOpenApp }: Props
   const [studentPrice, setStudentPrice] = useState<number>(1000);
 
   // Возврат с оплаты: /schools?payment_id=N&org=1
-  const [returnPaymentId] = useState<number | null>(() => {
-    try {
-      const p = new URLSearchParams(window.location.search);
-      const id = parseInt(p.get("payment_id") || "0", 10);
-      return id > 0 ? id : null;
-    } catch { return null; }
-  });
+  const returnPaymentId=payment?Number(payment):null;
   const [order, setOrder] = useState<OrgOrderStatus | null>(null);
   const [orderWait, setOrderWait] = useState<boolean>(!!returnPaymentId);
 
@@ -183,7 +156,6 @@ export function SchoolsLanding({ onLogin, authed: authedProp, onOpenApp }: Props
   }, []);
 
   useEffect(() => {
-    ymHit(window.location.origin + "/schools", "Лендинг для школ");
     ymReachGoal("schools_landing_view");
     void (async () => {
       const p = await fetchOrgPricing();
@@ -270,8 +242,7 @@ export function SchoolsLanding({ onLogin, authed: authedProp, onOpenApp }: Props
   const startTrial = async () => {
     if (trialBusy) return;
     if (!authed) {
-      try { localStorage.setItem(SCHOOLS_INTENT_KEY, "1"); } catch { /* private */ }
-      onLogin();
+      onLogin(true);
       return;
     }
     const name = (schoolName.trim() || window.prompt("Название вашей школы:") || "").trim();
@@ -315,8 +286,7 @@ export function SchoolsLanding({ onLogin, authed: authedProp, onOpenApp }: Props
     if (!authed) {
       // Запоминаем намерение: вход через Яндекс перезагрузит страницу и
       // вернёт на корень сайта — оттуда нас отправят обратно на /schools.
-      try { localStorage.setItem(SCHOOLS_INTENT_KEY, "1"); } catch { /* private mode */ }
-      onLogin();
+      onLogin(true);
       return;
     }
     setFormOpen(true);
@@ -329,7 +299,7 @@ export function SchoolsLanding({ onLogin, authed: authedProp, onOpenApp }: Props
   if (returnPaymentId) {
     return (
       <div className="lp">
-        <SchoolsHeader onLogin={onLogin} authed={authed} onOpenApp={onOpenApp} />
+        <Header onLogin={()=>onLogin()} authed={authed} onOpenApp={onOpenApp||(()=>location.assign("/app"))} />
         <section className="lp-section">
           <div className="lp-container" style={{ maxWidth: 720 }}>
             {orderWait && (
@@ -390,7 +360,7 @@ export function SchoolsLanding({ onLogin, authed: authedProp, onOpenApp }: Props
   // ─── Основной лендинг ─────────────────────────────────────────────
   return (
     <div className="lp">
-      <SchoolsHeader onLogin={onLogin} authed={authed} onOpenApp={onOpenApp} />
+      <Header onLogin={()=>onLogin()} authed={authed} onOpenApp={onOpenApp||(()=>location.assign("/app"))} />
 
       <section className="lp-hero">
         <div className="lp-container lp-hero__inner">
@@ -928,43 +898,8 @@ export function SchoolsLanding({ onLogin, authed: authedProp, onOpenApp }: Props
         </div>
       </section>
 
-      <footer className="lp-footer">
-        <div className="lp-container">
-          <a href={OFFER_URL} target="_blank" rel="noreferrer">Оферта для образовательных организаций</a>
-          {" · "}
-          <a href="/oferta.html" target="_blank" rel="noreferrer">Оферта для физических лиц</a>
-          {" · "}
-          <a href="/privacy.html" target="_blank" rel="noreferrer">Политика конфиденциальности</a>
-          {" · "}
-          <a href="/terms.html" target="_blank" rel="noreferrer">Условия использования</a>
-          {" · "}
-          <a href="https://t.me/NuTak0e" target="_blank" rel="noreferrer">@NuTak0e</a>
-          {" · "}
-          <a href="/">Личная версия сервиса</a>
-        </div>
-      </footer>
+      <Footer/>
     </div>
-  );
-}
-
-function SchoolsHeader(
-  { onLogin, authed, onOpenApp }:
-  { onLogin: () => void; authed: boolean; onOpenApp?: () => void },
-) {
-  return (
-    <LandingNav
-      badge="для школ"
-      items={[
-        { label: "Обычная версия", href: "/" },
-        authed
-          ? {
-              label: "В приложение",
-              onClick: () => (onOpenApp ? onOpenApp() : (window.location.href = "/")),
-            }
-          : { label: "Войти", onClick: onLogin },
-      ]}
-      cta={{ label: "Рассчитать стоимость", href: "#calc" }}
-    />
   );
 }
 

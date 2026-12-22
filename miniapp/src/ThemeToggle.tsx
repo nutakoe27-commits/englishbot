@@ -23,11 +23,11 @@ const LABEL: Record<Theme, string> = {
 };
 
 export function ThemeToggle({ className = "" }: Props) {
-  const [theme, setTheme] = useState<Theme>(() => getStoredTheme());
+  const [theme, setTheme] = useState<Theme>("system");
+  useEffect(()=>setTheme(getStoredTheme()),[]);
 
-  useEffect(() => { setStoredTheme(theme); }, [theme]);
 
-  const toggle = () => setTheme((t) => NEXT[t]);
+  const toggle = () => {setStoredTheme(NEXT[theme]);setTheme(NEXT[theme]);};
 
   return (
     <button

@@ -49,7 +49,7 @@ export function LandingNav({ badge, brandHref = "/", items, cta }: Props) {
 
   // Растянули окно до десктопа — панель больше не нужна.
   useEffect(() => {
-    const mq = window.matchMedia("(min-width: 761px)");
+    const mq = window.matchMedia("(min-width: 961px)");
     const onChange = () => { if (mq.matches) setOpen(false); };
     mq.addEventListener("change", onChange);
     return () => mq.removeEventListener("change", onChange);
