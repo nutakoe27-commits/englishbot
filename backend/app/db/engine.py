@@ -54,7 +54,7 @@ def init_db() -> bool:
         max_overflow=10,
         pool_pre_ping=True,    # автоматически переоткрывает мертвые соединения
         pool_recycle=3600,     # MySQL по умолчанию закрывает простаивающие через 8ч
-        echo=False,
+        echo=False, hide_parameters=True,
     )
     _session_factory = async_sessionmaker(
         _engine, expire_on_commit=False, class_=AsyncSession

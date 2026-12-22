@@ -35,6 +35,7 @@ const OFFER_URL = "/oferta.html";
 
 interface Props {
   onClose: () => void;
+  placement?: "profile"|"direct";
   onPaid?: () => void;
   initialReturnPaymentId?: number;
   // Explicit profile navigation may browse all eligible plans without a subscription.
@@ -43,7 +44,7 @@ interface Props {
   initialPromoCode?: string;
 }
 
-export function SubscribeScreen({ onClose, onPaid, initialReturnPaymentId, initialPromoCode, allowPlanSelection = false }: Props) {
+export function SubscribeScreen({ placement, onClose, onPaid, initialReturnPaymentId, initialPromoCode, allowPlanSelection = false }: Props) {
   const [plans, setPlans] = useState<Plan[]>([]);
   const [me, setMe] = useState<MeInfo | null>(null);
   const [programAccess,setProgramAccess] = useState<LearningAccess | null>(null);
@@ -159,7 +160,7 @@ export function SubscribeScreen({ onClose, onPaid, initialReturnPaymentId, initi
       const intro = planKey === "trial7";
       const r = await createPayment(planKey, emailOverride, intro ? undefined : promoApplied?.code,
         intro ? { recurring_consent: true,
-          renew_amount_rub: planInfo?.renew_amount_rub ?? plans.find(p => p.key === "monthly")?.amount_rub ?? 999 } : undefined);
+          renew_amount_rub: planInfo?.renew_amount_rub ?? plans.find(p => p.key === "monthly")?.amount_rub ?? 0 } : undefined,placement);
       if (r.ok && r.confirmation_url) {
         window.dispatchEvent(new Event("et:checkout"));
         window.location.href = r.confirmation_url;

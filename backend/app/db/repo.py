@@ -85,6 +85,8 @@ class Repo:
         # Гарантируем telegram-identity (для юзеров, созданных до миграции 0020
         # backfill или вне неё). Идемпотентно через UNIQUE(provider, uid).
         if user is not None:
+            from ..practice_state import observe
+            await observe(self.s,user.id)
             await self._ensure_identity(user.id, "telegram", str(tg_id), None)
         return user
 
@@ -228,6 +230,8 @@ class Repo:
         )
         self.s.add(user)
         await self.s.flush()  # получить user.id
+        from ..practice_state import observe
+        await observe(self.s,user.id)
         await self._ensure_identity(user.id, provider, provider_uid, email)
         return user
 
@@ -251,6 +255,8 @@ class Repo:
         )
         self.s.add(user)
         await self.s.flush()
+        from ..practice_state import observe
+        await observe(self.s,user.id)
         await self._ensure_identity(user.id, "native", email, email)
         return user
 
@@ -431,7 +437,7 @@ class Repo:
         current = await self.get_user_by_id(user_id)
         if current is None:
             return {"kind": "noop", "primary_id": user_id}
-        if (current.created_at or utcnow()) <= (existing.created_at or utcnow()):
+        if (current.created_at or utcnow(), current.id) <= (existing.created_at or utcnow(), existing.id):
             primary, secondary = current, existing
         else:
             primary, secondary = existing, current
@@ -468,6 +474,9 @@ class Repo:
         if primary_id == secondary_id:
             return
         params = {"primary": primary_id, "secondary": secondary_id}
+
+        from ..practice_merge import merge
+        params.update(await merge(self.s,primary_id,secondary_id))
 
         # 1) user_identities — простой UPDATE, конфликта нет
         # (UNIQUE(provider, provider_uid) — у разных юзеров разные UID).
@@ -571,12 +580,17 @@ class Repo:
             pass  # таблицы могло не быть
 
         # 8) users (primary): дополняем null-поля из secondary;
-        # subscription_until / streak_days / best_streak_days НЕ ТРОГАЕМ —
-        # строго у старшего.
+        # Сохраняем больший срок доступа и историю прохождения гида.
         await self.s.execute(_text("""
             UPDATE users p JOIN users s ON s.id = :secondary
-            SET p.tg_id = COALESCE(p.tg_id, s.tg_id),
-                p.email = COALESCE(p.email, s.email),
+            SET p.tg_id = COALESCE(p.tg_id,:secondary_tg),
+                p.email = COALESCE(p.email,:secondary_email),
+                p.created_at = LEAST(p.created_at,s.created_at),
+                p.subscription_until = GREATEST(COALESCE(p.subscription_until,s.subscription_until),
+                                                COALESCE(s.subscription_until,p.subscription_until)),
+                p.is_blocked = p.is_blocked OR s.is_blocked,
+                p.tutorial_done_at = COALESCE(p.tutorial_done_at,s.tutorial_done_at),
+                p.source_link_id = COALESCE(p.source_link_id,s.source_link_id),
                 p.password_hash = COALESCE(p.password_hash, s.password_hash),
                 p.username = COALESCE(p.username, s.username),
                 p.first_name = COALESCE(p.first_name, s.first_name),

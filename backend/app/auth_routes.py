@@ -611,11 +611,24 @@ async def auth_me(authorization: Optional[str] = Header(None)) -> dict:
     from .db import Repo
     async with db_session() as session:
         repo = Repo(session)
-        user = await auth_lib.resolve_user(repo, authorization=authorization)
+        from .practice_state import locked, observe, scope, summary, mysql, event, attributes
+        user = await locked(session,authorization)
         identities = await repo.list_identities(user.id)
+        await observe(session,user.id)
+        practice = summary(await scope(session,user))
+        from .practice_state import one, decoded
+        assigned = await one(session,"""SELECT d.destination,TIMESTAMPDIFF(DAY,m.registered,UTC_TIMESTAMP(6)) AS elapsed FROM fp_members m JOIN fp_control c ON c.id=1
+            LEFT JOIN fp_dialogs d ON d.user_id=m.user_id
+            WHERE m.user_id=:u AND c.enabled=1 AND m.version='first_practice_v1' AND m.reason='eligible'""",u=user.id) if mysql(session) else None
+        if mysql(session) and attributes.get() and attributes.get()[2] != "unknown" and not user.is_blocked:
+            from .db.repo import utcnow
+            await event(session,user.id,"active_day",assigned["elapsed"] if assigned else utcnow().date().isoformat())
         has_sub = await repo.has_full_access(user)
         org_mem = await repo.user_org_membership(user.id)
     out = _user_summary(user, identities)
+    out["first_practice"] = practice
+    out["practice_member"] = bool(assigned)
+    out["practice_return"] = decoded(assigned["destination"]) if assigned and has_sub else None
     out["has_subscription"] = has_sub
     out["subscription_until"] = (
         user.subscription_until.isoformat() if user.subscription_until else None

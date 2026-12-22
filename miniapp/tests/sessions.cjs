@@ -279,12 +279,18 @@ launch(async (ctx, base) => {
         requestAnimationFrame(check);
       });
     }, mode);
+    if (mode === "fullscreen") {
+      await goto("/", ".lp");
+      assert.equal(await p.locator(".login-v2").count(), 0);
+      await p.close();
+      continue;
+    }
     await goto("/", ".login-v2");
     assert.equal(await p.evaluate(() => window.site), false);
     assert.match(await p.locator("h1").innerText(), /Регистрация/);
     await p.close();
   }
   console.log(
-    "Telegram, battle, standalone/fullscreen, Android referrer no visible showcase OK",
+    "Telegram, battle, standalone, Android referrer no showcase. Fullscreen tab remains public OK",
   );
 });

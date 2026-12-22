@@ -9,6 +9,9 @@ import { initTheme } from "./theme";
 import { initViewport } from "./viewport";
 import { registerServiceWorker } from "./pwa";
 import { syncPush } from "./push";
+import { registrationHeaders } from "./auth";
+import { registrationSource } from "./metrika";
+import { getInstallId } from "./mtInstall";
 import { isAppMode } from "./appMode";
 import { captureInstallId } from "./mtInstall";
 import {
@@ -129,6 +132,7 @@ const entry =
     readStartParam(),
   );
 clearIntent();
+if(incoming.pathname==="/app"&&!incoming.search&&!callback&&getToken()&&history.state?.etMode==="listening")entry.mode="listening";
 if (refreshLesson) {
   entry.lesson = refreshLesson;
   entry.mode = "speaking";
@@ -217,6 +221,11 @@ initAnalytics(
     ? "/subscribe"
     : entry.path,
 );
+Object.assign(registrationHeaders,{
+  "X-ET-Platform":telegram?"telegram":getInstallId()||document.referrer.startsWith("android-app://")?"android":isAppMode()?"pwa":/Android/.test(navigator.userAgent)?"android":"web",
+  "X-ET-Channel":registrationSource(incoming),
+  "X-ET-Entry":entry.school||entry.connect?"school":entry.payment?"payment":entry.battle?"battle":entry.promo?"promo":entry.subscribe?"checkout":entry.lesson?"lesson":entry.mode||(entry.study?"app":"unknown")
+});
 window.addEventListener("load", () => void registerServiceWorker());
 const checked = telegram ? loginTelegramInitData(telegram) : verifySession();
 const root = document.getElementById("root")!;

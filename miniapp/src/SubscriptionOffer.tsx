@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import { API_BASE, getToken, createPayment } from "./auth";
 import { useBackGuard } from "./backGuard";
 import { Button } from "./ds-react/Button";
+import {useSeen} from "./practice";
 import "./SubscriptionOffer.css";
 
 interface Offer {
@@ -12,7 +13,7 @@ interface Offer {
   impression_id: string;
   audience: string;
   plan: "trial7" | "monthly";
-  amount_rub: number; days: number; renew_amount_rub: number; available: boolean;
+  amount_rub: number; days: number; renew_days:number; renew_amount_rub: number; available: boolean;
   reasons: { code: string; label: string }[];
 }
 
@@ -40,12 +41,13 @@ async function claimOffer(trigger: OfferTrigger = "entry"): Promise<Offer> {
   return request<Offer>("/claim", { request_id: id, trigger });
 }
 
-type OfferTrigger = "entry" | "access" | "lesson_completed";
+type OfferTrigger = "entry" | "access" | "lesson_completed" | "demo_completed" | "demo_early";
 export function requestSubscription(trigger: OfferTrigger = "access") {
   window.dispatchEvent(new CustomEvent("subscription:open", { detail: trigger }));
 }
 
-export function SubscriptionOffer({ enabled = true }: { enabled?: boolean }) {
+export function SubscriptionOffer({ enabled = true, inline, onCatalog, onDismiss }: { enabled?: boolean; inline?: boolean; onCatalog?:()=>void; onDismiss?:()=>void }) {
+  const [fallback,setFallback]=useState(false);
   const [offer, setOffer] = useState<Offer | null>(null);
   const [step, setStep] = useState<"offer" | "survey" | "annual" | "retry" | "closed">("offer");
   const [saving, setSaving] = useState<string | null>(null);
@@ -67,14 +69,21 @@ export function SubscriptionOffer({ enabled = true }: { enabled?: boolean }) {
     const receive = (pending: Promise<Offer>, trigger: OfferTrigger) => pending.then(data => {
       if (!alive || pending !== claim.current || pending === handledClaim.current || (trigger === "entry" && !enabled)) return;
       handledClaim.current = pending;
+      if (inline && !data.show) setFallback(true);
       if (data.answered) answered.current = true;
       if (data.show) { dismissed.current = false; setOffer(data); setStep("offer"); setError(""); setAskEmail(false); }
     });
     const watchClaim = () => {
-      if (claim.current) void receive(claim.current, claimTrigger.current).catch(() => {});
+      if (claim.current) void receive(claim.current, claimTrigger.current).catch(() => { if(alive&&inline)setFallback(true) });
     };
     // React StrictMode replays effects. Both listeners share one claim and
     // its response instead of letting the first request consume the cooldown.
+    if(inline){
+      claimTrigger.current="demo_completed";
+      claim.current ??= claimOffer("demo_completed");
+      watchClaim();
+      return ()=>{alive=false};
+    }
     if (enabled && !claim.current) {
       lastCheck.current = Date.now();
       claim.current = claimOffer();
@@ -110,19 +119,21 @@ export function SubscriptionOffer({ enabled = true }: { enabled?: boolean }) {
       window.removeEventListener("pageshow", resume);
       window.removeEventListener("focus", resume);
     };
-  }, [enabled]);
+  }, [enabled,inline]);
 
-  const record = useCallback((action: "closed" | "declined" | "checkout" | "followup") => {
+  const record = useCallback((action: "closed" | "declined" | "checkout" | "followup" | "visible") => {
     if (offer) void request("/event", { impression_id: offer.impression_id, action }, true).catch(() => {});
   }, [offer]);
   const close = useCallback(() => {
-    dismissed.current = true; record("closed"); setStep("closed");
-  }, [record]);
+    dismissed.current = true; record("closed"); setStep("closed");onDismiss?.()
+  }, [record,onDismiss]);
   const open = !!offer && step !== "closed";
-  useBackGuard(open, close);
+  const inPage=inline&&step==="offer"
+  const priceRef=useSeen<HTMLParagraphElement>(open&&step==="offer"?offer?.impression_id:undefined,()=>record("visible"))
+  useBackGuard(open&&!inPage, close);
 
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!open||inPage) return;
     const previous = document.activeElement as HTMLElement | null;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -145,7 +156,7 @@ export function SubscriptionOffer({ enabled = true }: { enabled?: boolean }) {
       document.removeEventListener("keydown", keydown);
       if (previous?.isConnected) previous.focus();
     };
-  }, [close, open, step]);
+  }, [close, open, step,inPage]);
 
   async function answer(reason: string) {
     if (!offer || saving) return;
@@ -156,7 +167,7 @@ export function SubscriptionOffer({ enabled = true }: { enabled?: boolean }) {
       if (dismissed.current) return;
       if (saved.reason === "price" && saved.annual_rub === 2999) setStep("annual");
       else if (saved.reason === "uncertain" && saved.retry_intro && offer.plan === "trial7") setStep("retry");
-      else setStep("closed");
+      else close();
     } catch (failure) {
       if (!dismissed.current) setError(failure instanceof Error ? failure.message : "Не удалось сохранить ответ. Попробуйте ещё раз.");
     } finally { setSaving(null); }
@@ -170,7 +181,7 @@ export function SubscriptionOffer({ enabled = true }: { enabled?: boolean }) {
     try {
       const result = await createPayment(annual ? "survey_year" : offer.plan, email || undefined, undefined,
         annual ? { recurring_consent: true, renew_amount_rub: 2999, offer_impression_id: offer.impression_id } :
-        { recurring_consent: true, renew_amount_rub: offer.renew_amount_rub });
+        { recurring_consent: true, renew_amount_rub: offer.renew_amount_rub, offer_impression_id: offer.impression_id });
       if (dismissed.current) return;
       if (result.ok && result.confirmation_url) { window.dispatchEvent(new Event("et:checkout")); window.location.assign(result.confirmation_url); return; }
       if (result.error === "email_required") { setAskEmail(true); return; }
@@ -186,7 +197,21 @@ export function SubscriptionOffer({ enabled = true }: { enabled?: boolean }) {
     } finally { setPaying(false); }
   };
 
-  if (!open || !offer) return null;
+  if (!open || !offer) return inline&&fallback?<button className="fp-secondary" onClick={onCatalog}>Посмотреть тарифы</button>:null;
+  if(inPage)return <section className="fp-offer">
+    <h2>Продолжим?</h2>
+    <p ref={priceRef}><strong>{offer.days} дней за {offer.amount_rub} ₽</strong>, затем {offer.renew_amount_rub} ₽ каждые {offer.renew_days} дней автоматически. Отключить можно в профиле до списания.</p>
+    {offer.available?<form onSubmit={e=>{e.preventDefault();void pay()}}>
+      {askEmail&&<label className="retention-email">Email для чека<input type="email" required autoFocus autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)}/></label>}
+      <p className="fp-note">Нажимая кнопку, ты принимаешь <a href="/oferta.html" target="_blank" rel="noreferrer">оферту</a> и соглашаешься на автопродление. При ошибке оплаты повторяем попытку раз в сутки.</p>
+      <Button type="submit" fullWidth size="lg" disabled={paying}>{paying?"Открываем оплату…":"Продолжить за "+offer.amount_rub+" ₽"}</Button>
+    </form>:<><p>Подключение временно недоступно.</p><button className="fp-secondary" onClick={onCatalog}>Другие тарифы</button></>}
+    {error&&<p role="alert">{error}</p>}
+    <Button type="button" fullWidth variant="ghost" disabled={paying} onClick={()=>{
+      if(offer.answered||answered.current){close();return}
+      record("declined");setStep("survey");setError("")
+    }}>Пока не хочу</Button>
+  </section>
   const intro = !annual && offer.plan === "trial7";
   const title = step === "survey" ? "Почему вы пока не хотите оформить подписку?"
     : annual ? "По цене чашки кофе" : retry ? "Просто попробуйте" : intro ? "7 дней за 1 ₽" : "Продолжим заниматься?";
@@ -225,7 +250,7 @@ export function SubscriptionOffer({ enabled = true }: { enabled?: boolean }) {
           <span className="retention-ticket__details"><strong>{intro ? "7 дней" : "30 дней"}</strong>полного доступа</span>
         </div>}
         <h2 id="retention-title">{title}</h2>
-        <p id="retention-description" className="retention-description">
+        <p ref={priceRef} id="retention-description" className="retention-description">
           {step === "survey" ? "Выберите основную причину. Ваш ответ поможет нам сделать занятия удобнее."
             : annual ? <><b>2 999 ₽ за год одним платежом.</b> Все уроки, разговоры и подкасты на 365 дней.</>
             : retry ? <>Попробуйте уроки и разговоры с ИИ. <b>Автопродление можно отключить в любой момент</b> в профиле. Доступ останется на все 7 дней.</>

@@ -18,8 +18,8 @@
       // Suppress marketing HTML before first paint in installed clients and action returns.
       (function(){
         var p=new URLSearchParams(location.search), stored=false;
-        try {stored=sessionStorage.getItem("et_app_mode")==="1"||/tgWebAppData/.test(sessionStorage.getItem("__telegram__initParams")||"")}catch(e){}
-        if(stored||matchMedia("(display-mode: standalone), (display-mode: fullscreen)").matches||
+        try {stored=sessionStorage.getItem("et_app_mode_v2")==="1"||/tgWebAppData/.test(sessionStorage.getItem("__telegram__initParams")||"")}catch(e){}
+        if(stored||matchMedia("(display-mode: standalone)").matches||
           navigator.standalone||document.referrer.startsWith("android-app://")||p.get("source")==="pwa"||
           p.get("app")==="1"||["payment_id","promo","subscribe","mode","school","battle"].some(k=>p.has(k))||
           /tgWebApp|oauth_|yandex_/.test(location.hash))document.documentElement.classList.add("checking");

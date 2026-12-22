@@ -23,6 +23,7 @@ export const BOT_USERNAME = (
   .trim()
   .replace(/^@+/, "");
 
+export const registrationHeaders: Record<string,string> = {};
 const TOKEN_KEY = "englishbot_jwt";
 
 export function getToken(): string | null {
@@ -78,6 +79,9 @@ export function installFetchAuth(): void {
         }
         const iid = getInstallId();
         if (iid) headers.set("X-MyTracker-Instance-ID", iid);
+        if (new URL(url, location.href).pathname.startsWith("/api/auth/")) {
+          for(const [name,value] of Object.entries(registrationHeaders)) headers.set(name,value);
+        }
         init = { ...(init || {}), headers };
       }
     } catch {
@@ -374,9 +378,10 @@ interface CreatePaymentResult {
 export async function createPayment(
   plan: Plan["key"] | "survey_year", email?: string, promo_code?: string,
   terms?: { recurring_consent: boolean; renew_amount_rub: number; offer_impression_id?: string },
+  placement?: "profile" | "direct",
 ): Promise<CreatePaymentResult> {
   try {
-    const res = await _postJson("/api/payments/create", { plan, email, promo_code, ...terms });
+    const res = await _postJson("/api/payments/create", { plan, email, promo_code, ...terms, placement });
     if (res.ok) {
       const data = await res.json() as { confirmation_url: string; payment_id: number };
       return { ok: true, ...data };
@@ -597,6 +602,9 @@ export async function fetchPaymentStatus(paymentId: number): Promise<PaymentStat
 
 
 export interface MeInfo {
+  first_practice?: import("./practice").Practice | null;
+  practice_return?: import("./practice").Destination | null;
+  practice_member?: boolean;
   id: number;
   tg_id: number | null;
   first_name: string | null;

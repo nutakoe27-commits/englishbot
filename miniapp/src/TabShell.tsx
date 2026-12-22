@@ -1,5 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
-import { fetchMe, joinOrg } from "./auth";
+import { fetchMe, joinOrg, getToken, type MeInfo } from "./auth";
+import { FirstPractice } from "./FirstPractice";
+import { destinationURL, type Destination, type Practice } from "./practice";
 import { useBackGuard } from "./backGuard";
 import { rememberCheckout, lessonUrl } from "./entry";
 import { topics, type Lesson } from "./site/routes";
@@ -65,21 +67,103 @@ export default function TabShell({
   const [skipEntryOffer] = useState(
     () => subscribeOpen || !!initialSchool || !!payment,
   );
-  const [toolAccess, setToolAccess] = useState<boolean | null>(null);
+  const [me, setMe] = useState<MeInfo | null>(null);
+  const [retry, setRetry] = useState(false);
+  const [practiceOpen, setPracticeOpen] = useState(false);
+  const [destination, setDestination] = useState<Destination | undefined>(() =>
+    lesson
+      ? {
+          mode: "speaking",
+          topic: lesson.id,
+          level: lesson.level,
+          step: lesson.step,
+          reverse: lesson.reverse,
+        }
+      : initialTab === "words"
+        ? { mode: "srs" }
+        : initialMode && initialMode !== "level"
+          ? { mode: initialMode }
+          : undefined,
+  );
+  const [receipt, setReceipt] = useState(payment);
+  const practice = me?.first_practice;
+  const pending = practice?.pending;
+  const toolAccess = me ? !!me.has_subscription : null;
+  const shouldTry = practice && !practice.completed && !pending;
+  const generation = React.useRef(0);
+  const first = React.useRef(true);
+  const refresh = useCallback(() => {
+    if (document.hidden) return;
+    const seq = ++generation.current,
+      token = getToken();
+    const timer = window.setTimeout(() => {
+      if (generation.current === seq) setRetry(true);
+    }, 12000);
+    void fetchMe().then((next) => {
+      clearTimeout(timer);
+      if (seq !== generation.current || token !== getToken()) return;
+      if (!next) {
+        setRetry(true);
+        return;
+      }
+      setRetry(false);
+      const d = next.first_practice;
+      if (!d || d.pending || next.has_subscription) setPracticeOpen(false);
+      if (d?.pending) {
+        setSubscribeOpen(false);
+        setTab("home");
+        setMode(null);
+      }
+      if (first.current) {
+        first.current = false;
+        if (
+          !skipEntryOffer &&
+          initialMode !== "level" &&
+          d &&
+          !d.pending &&
+          !next.has_subscription &&
+          (!d.paused ||
+            (!d.completed && (initialMode || initialTab === "words")))
+        ) {
+          setPracticeOpen(true);
+          setMode(null);
+          setTab("home");
+        }
+      }
+      setMe(next);
+    });
+  }, []);
+  const updatePractice = useCallback((value: Practice) => {
+    setMe((current) =>
+      current?.first_practice &&
+      current.first_practice.revision <= value.revision
+        ? { ...current, first_practice: value }
+        : current,
+    );
+  }, []);
+  const choose = (target?: Mode) => {
+    if (pending) {
+      setTab("home");
+      setMode(null);
+      refresh();
+      return;
+    }
+    if (!shouldTry) {
+      requestSubscription();
+      return;
+    }
+    if (target) setDestination({ mode: target });
+    setPracticeOpen(true);
+    setMode(null);
+    setTab("home");
+  };
   useEffect(() => {
-    let alive = true;
-    const refresh = () => {
-      if (!document.hidden)
-        void fetchMe().then((me) => {
-          if (alive) setToolAccess(!!me?.has_subscription);
-        });
-    };
     refresh();
     window.addEventListener("focus", refresh);
     document.addEventListener("visibilitychange", refresh);
     window.addEventListener("subscription:paid", refresh);
     return () => {
-      alive = false;
+      generation.current++;
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
       window.removeEventListener("subscription:paid", refresh);
@@ -121,6 +205,7 @@ export default function TabShell({
           "⚠️ Код приглашения недействителен или срок доступа истёк.",
         );
       }
+      refresh();
       setTimeout(() => {
         if (alive) setOrgToast("");
       }, 8000);
@@ -131,17 +216,30 @@ export default function TabShell({
   }, [initialSchool]);
 
   useEffect(() => {
-    if (subscribeOpen && !subscriptionCatalog && toolAccess === false) {
+    if (
+      !pending &&
+      subscribeOpen &&
+      !subscriptionCatalog &&
+      toolAccess === false
+    ) {
       setSubscribeOpen(false);
       requestSubscription();
     }
   }, [subscribeOpen, subscriptionCatalog, toolAccess]);
 
-  const [receipt, setReceipt] = useState(payment);
   const [activeLesson, setLesson] = useState(lesson);
   useEffect(() => {
     if (mode !== "speaking") setLesson(undefined);
-  }, [mode]);
+    // Only restore the standalone listening settings, never a receipt or offer.
+    if (
+      !history.state?.etGuard &&
+      (history.state?.etMode || (toolAccess && mode === "listening"))
+    )
+      history.replaceState(
+        toolAccess && mode === "listening" ? { etMode: "listening" } : null,
+        "",
+      );
+  }, [mode, toolAccess]);
   useEffect(() => {
     const save = () => rememberCheckout(activeLesson);
     window.addEventListener("et:checkout", save);
@@ -149,7 +247,7 @@ export default function TabShell({
   }, [activeLesson]);
   const switchTab = (next: TabKey) => {
     if (next === "words" && !toolAccess) {
-      requestSubscription();
+      choose("srs");
       return;
     }
     setMode(null);
@@ -177,22 +275,84 @@ export default function TabShell({
       : null;
   const unavailable = !!(section && availability?.[section]);
   const protectedMode =
+    mode === "srs" ||
     mode === "learning" ||
     mode === "speaking" ||
     mode === "listening" ||
     mode === "grammar" ||
     tab === "words";
   useEffect(() => {
-    if (protectedMode && !unavailable && toolAccess === false) {
+    if (
+      protectedMode &&
+      !unavailable &&
+      toolAccess === false &&
+      !practiceOpen &&
+      !pending &&
+      !subscribeOpen &&
+      !receipt &&
+      !initialSchool
+    ) {
+      if (shouldTry) {
+        choose(mode || "srs");
+        return;
+      }
       if (!activeLesson) {
         setMode(null);
         setTab("home");
       }
       requestSubscription();
     }
-  }, [protectedMode, toolAccess, unavailable]);
+  }, [protectedMode, toolAccess, unavailable, practiceOpen, !!pending]);
+  const showPractice = !!(
+    practiceOpen &&
+    practice &&
+    !pending &&
+    !receipt &&
+    !toolAccess
+  );
+  const catalog = () => {
+    setSubscriptionCatalog(true);
+    setSubscribeOpen(true);
+  };
+  if (!me || (retry && practice && !receipt)) {
+    return (
+      <div className="fp-wait" role="status">
+        {retry ? (
+          <>
+            <p>Не удалось проверить доступ.</p>
+            <button
+              onClick={() => {
+                setRetry(false);
+                refresh();
+              }}
+            >
+              Повторить
+            </button>
+          </>
+        ) : (
+          "Проверяем доступ…"
+        )}
+      </div>
+    );
+  }
   let body: React.ReactNode;
-  if (section && unavailable) {
+  if (showPractice && practice) {
+    body = (
+      <FirstPractice
+        initial={practice}
+        destination={destination}
+        onChange={updatePractice}
+        onExit={() => {
+          setPracticeOpen(false);
+          setTab("home");
+          setMode(null);
+          refresh();
+        }}
+        onRefresh={refresh}
+        onCatalog={catalog}
+      />
+    );
+  } else if (section && unavailable) {
     body = <SectionNotice section={section} onExit={exitMode} />;
   } else if (protectedMode && activeLesson && toolAccess === false) {
     body = (
@@ -235,9 +395,50 @@ export default function TabShell({
     body = (
       <ModeSelector
         payment={receipt}
+        suppressGuide={
+          !!practice || !!me.practice_member || subscribeOpen || !!initialSchool
+        }
+        practiceCard={
+          pending && !receipt ? (
+            <section className="fp">
+              <h2>Есть незавершённая оплата</h2>
+              <p>Сначала проверь статус. Повторно платить не нужно.</p>
+              <button
+                className="fp-secondary"
+                onClick={() =>
+                  location.replace("/app?payment_id=" + pending.id)
+                }
+              >
+                Проверить оплату
+              </button>
+              {pending.url && pending.url.startsWith("https://") ? (
+                <a className="fp-link" href={pending.url}>
+                  Продолжить оплату
+                </a>
+              ) : pending.plan === "trial7" ? (
+                <button
+                  className="fp-link"
+                  onClick={() => requestSubscription()}
+                >
+                  Вернуться к условиям
+                </button>
+              ) : null}
+            </section>
+          ) : practice && !receipt ? (
+            <button className="fp-resume" onClick={() => setPracticeOpen(true)}>
+              {practice.completed
+                ? "Итог знакомства · 5 из 5"
+                : "Продолжить знакомство · " + practice.n + " из 5"}
+            </button>
+          ) : null
+        }
         onReceiptClosed={(paid) => {
           setReceipt(undefined);
-          if (paid && paidLesson) location.replace(lessonUrl(paidLesson));
+          const target = paidLesson
+            ? lessonUrl(paidLesson)
+            : destinationURL(me.practice_return || practice?.destination);
+          if (paid && target) location.replace(target);
+          else refresh();
         }}
         onPick={(m) => {
           if (
@@ -246,7 +447,7 @@ export default function TabShell({
             ) &&
             !toolAccess
           ) {
-            requestSubscription();
+            choose(m);
             return;
           }
           if (m === "srs") {
@@ -268,8 +469,8 @@ export default function TabShell({
         embedded
         onLoggedOut={onLoggedOut}
         onOpenSubscribe={() => {
-          setSubscriptionCatalog(true);
-          setSubscribeOpen(true);
+          if (pending) setTab("home");
+          else catalog();
         }}
         onOpenTutorial={() => setOnboardingManual(true)}
       />
@@ -310,9 +511,12 @@ export default function TabShell({
           {body}
         </TrainingAvailability.Provider>
       </div>
-      <BottomNav active={activeForNav as TabKey} onChange={switchTab} />
+      {!showPractice && (
+        <BottomNav active={activeForNav as TabKey} onChange={switchTab} />
+      )}
       {subscribeOpen && (
         <SubscribeScreen
+          placement={tab === "profile" ? "profile" : "direct"}
           allowPlanSelection={subscriptionCatalog}
           initialPromoCode={subscriptionPromo}
           onClose={() => setSubscribeOpen(false)}
@@ -326,7 +530,12 @@ export default function TabShell({
         />
       )}
       <SubscriptionOffer
+        key={String(toolAccess) + "-" + (pending?.id || "")}
         enabled={
+          !practice &&
+          !me.practice_member &&
+          !mode &&
+          tab === "home" &&
           !skipEntryOffer &&
           !activeLesson &&
           !subscribeOpen &&

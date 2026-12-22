@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, Header, HTTPException, Query
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select, text
 
+from . import practice_state as fp
 from .admin import require_admin_token
 from .auth import resolve_user
 from .config import settings
@@ -46,12 +47,12 @@ class OfferRequest(BaseModel):
 
 class ClaimRequest(OfferRequest):
     request_id: UUID
-    trigger: Literal["entry", "access", "lesson_completed"] = "entry"
+    trigger: Literal["entry", "access", "lesson_completed", "demo_completed", "demo_early"] = "entry"
 
 
 class EventRequest(OfferRequest):
     impression_id: UUID
-    action: Literal["declined", "closed", "checkout", "followup"]
+    action: Literal["declined", "closed", "checkout", "followup", "visible"]
 
 
 class AnswerRequest(OfferRequest):
@@ -72,6 +73,8 @@ async def _audience(session, user, trigger):
     from .payment_routes import intro_eligible
     if user.is_blocked or await Repo(session).has_full_access(user):
         return None
+    if trigger in ("demo_completed","demo_early"):
+        return "access_required"
     if trigger == "access":
         return "access_required"
     if trigger == "entry" and user.tutorial_done_at and await intro_eligible(Repo(session), user):
@@ -91,7 +94,7 @@ async def _offer(session, user, impression, state):
     return {"show": True, "impression_id": impression.id, "audience": impression.audience,
             "answered": bool(state and state.answered_at), "plan": plan,
             "amount_rub": info['amount_rub'], "days": info['days'],
-            "renew_amount_rub": renewal,
+            "renew_amount_rub": renewal, "renew_days": _plan_catalog()["monthly"]["days"],
             "available": recurring.enabled(),
             "reasons": [{"code": code, "label": label} for code, label in REASONS.items()]}
 
@@ -110,11 +113,22 @@ async def claim(body: ClaimRequest, authorization: Optional[str] = Header(None))
         user = await _locked_user(session, authorization, body.init_data)
         now = utcnow()
         state = await _state(session, user.id)
-        if state and state.answered_at and body.trigger != "access":
+        practice = await fp.scope(session,user)
+        demo = body.trigger in ("demo_early","demo_completed")
+        if demo and (not practice or practice["pending"] or bool(practice["completed"]) != (body.trigger=="demo_completed")):
+            return {"show":False}
+        if practice and body.trigger in ("entry","lesson_completed"):
+            return {"show":False}
+        if state and state.answered_at and body.trigger != "access" and not demo:
             return {"show": False, "answered": True}
         audience = await _audience(session, user, body.trigger)
         if not audience:
             return {"show": False}
+        if body.trigger=="demo_completed" and practice["result_offer"]:
+            existing=await _owned_impression(session,user,practice["result_offer"])
+            if existing.closed_at or existing.declined_at:
+                return {"show":False,"closed":True}
+            return await _offer(session,user,existing,state)
         previous = await session.scalar(select(Impression).where(Impression.id == str(body.request_id)).with_for_update())
         if previous:
             if previous.user_id != user.id:
@@ -139,6 +153,11 @@ async def claim(body: ClaimRequest, authorization: Optional[str] = Header(None))
         impression = Impression(campaign=CAMPAIGN, id=str(body.request_id), user_id=user.id, audience=audience, shown_at=now, payment_cursor=cursor or 0)
         session.add(impression)
         await session.flush()
+        if fp.mysql(session):
+            await fp.event(session,user.id,"offer_claimed",impression.id,practice,
+                           place=body.trigger,impression=impression.id)
+            if body.trigger=="demo_completed":
+                await fp.sql(session,"UPDATE fp_dialogs SET result_offer=:i WHERE user_id=:u",i=impression.id,u=user.id)
         return await _offer(session, user, impression, state)
 
 
@@ -155,6 +174,15 @@ async def event(body: EventRequest, authorization: Optional[str] = Header(None))
         user = await _locked_user(session, authorization, body.init_data)
         impression = await _owned_impression(session, user, body.impression_id)
         state = await _state(session, user.id)
+        if fp.mysql(session):
+            origin=await fp.one(session,"SELECT place FROM fp_events WHERE user_id=:u AND dedup=:k FOR SHARE",
+                                u=user.id,k="offer_claimed:"+impression.id)
+            name={"visible":"offer_visible","checkout":"offer_click","followup":"offer_followup",
+                  "declined":"offer_decline","closed":"offer_close"}[body.action]
+            await fp.event(session,user.id,name,impression.id,impression=impression.id,
+                           place=origin["place"] if origin else "legacy")
+        if body.action=="visible":
+            return {"ok":True}
         if body.action == "followup":
             if not state or state.answer_impression_id != impression.id or state.reason_code not in ("price", "uncertain"):
                 raise HTTPException(409, "offer_unavailable")
@@ -182,6 +210,8 @@ async def answer(body: AnswerRequest, authorization: Optional[str] = Header(None
             state.reason_code = body.reason
             state.answered_at = utcnow()
             state.answer_impression_id = impression.id
+            if fp.mysql(session):
+                await fp.event(session,user.id,"survey_answer",1,impression=impression.id,code=body.reason)
         result = {"ok": True, "reason": state.reason_code}
         if state.answer_impression_id == impression.id and impression.campaign == CAMPAIGN:
             from .payment_routes import SURVEY_YEAR_RUB, intro_eligible

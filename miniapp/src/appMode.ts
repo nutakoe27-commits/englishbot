@@ -19,14 +19,14 @@
  * возможного.
  */
 
-const APP_FLAG_KEY = "et_app_mode";
+const APP_FLAG_KEY = "et_app_mode_v2";
 
 function detect(): boolean {
   if (typeof window === "undefined") return false;
   try {
     // Основной признак: окно без браузерного обрамления.
     if (window.matchMedia?.("(display-mode: standalone)")?.matches) return true;
-    if (window.matchMedia?.("(display-mode: fullscreen)")?.matches) return true;
+    // Полноэкранная вкладка (F11) сама по себе остаётся сайтом.
     // iOS до сих пор отвечает только этим.
     if ((navigator as unknown as { standalone?: boolean }).standalone) return true;
     // TWA сообщает о себе заголовком, который Chrome превращает в этот

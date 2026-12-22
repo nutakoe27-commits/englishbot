@@ -65,7 +65,11 @@ ONE_TIME_PLANS = ("trial7",)
 SURVEY_YEAR_RUB = 2999
 
 
+from . import practice_checkout as practice
+
+
 class _CreatePaymentIn(BaseModel):
+    placement: Optional[str] = None
     plan: str                          # trial7 | monthly | yearly | twoyear
     email: Optional[str] = None        # для 54-ФЗ чека, если у юзера ещё нет
     promo_code: Optional[str] = None   # промокод для скидки (опционально)
@@ -192,6 +196,7 @@ async def create_offer_payment(body, authorization, *, annual: bool):
         repo = Repo(session)
         user = await auth_lib.resolve_user(repo, authorization=authorization)
         user = await session.get(User, user.id, with_for_update=True, populate_existing=True)
+        await practice.before(session,user,"survey_year" if annual else plan)
         if annual:
             from .db.models import SubscriptionOfferState, SubscriptionOfferImpression
             from .subscription_offers import CAMPAIGN
@@ -247,21 +252,26 @@ async def create_offer_payment(body, authorization, *, annual: bool):
             if annual:
                 data.update(offer="survey_year", impression_id=impression.id)
             payment.checkout_data = data
+            await practice.reserve(session,payment,body)
         payment_id = int(payment.id)
         await session.commit()
     confirmed = await yk.create_payment(**data['request'])
     if (confirmed or {}).get('_creation_rejected'):
         async with db_session() as session:
             await Repo(session).mark_payment_status(payment_id, 'canceled')
+            await practice.outcome(session,payment_id,"rejected")
         raise HTTPException(503, 'recurring_unavailable')
     url = ((confirmed or {}).get('confirmation') or {}).get('confirmation_url')
     if not confirmed or not confirmed.get('id') or not url:
+        async with db_session() as session:
+            await practice.outcome(session,payment_id,"unknown")
         # Unknown outcome stays pending; repeating the same request is safe.
         raise HTTPException(502, 'yookassa_create_failed')
     async with db_session() as session:
         row = await session.get(Payment, payment_id, with_for_update=True, populate_existing=True)
         row.provider_payment_id = str(confirmed['id'])
         row.checkout_data = {**data, 'confirmation_url': url}
+        await practice.outcome(session,payment_id)
     return {'payment_id': payment_id, 'confirmation_url': url}
 
 
@@ -318,6 +328,7 @@ async def create_payment(
         repo = Repo(session)
         user = await auth_lib.resolve_user(repo, authorization=authorization)
 
+        await practice.before(session,user,plan)
         # Разовые тарифы (пробная неделя) — строго один раз на аккаунт,
         # иначе вместо подписки люди будут покупать триал по кругу.
         if plan in ONE_TIME_PLANS and await repo.has_used_plan(user.id, plan):
@@ -365,6 +376,7 @@ async def create_payment(
             promo_code=promo_code_norm,
             discount_percent=promo_pct or None,
         )
+        await practice.reserve(session,payment,body)
         await session.commit()
         local_payment_id = int(payment.id)
 
@@ -391,12 +403,15 @@ async def create_payment(
         async with db_session() as session:
             repo = Repo(session)
             await repo.mark_payment_status(local_payment_id, "canceled")
+            await practice.outcome(session,local_payment_id,"failed")
             await session.commit()
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "yookassa_create_failed")
 
     provider_pid = str(yk_resp["id"])
     confirmation_url = (yk_resp.get("confirmation") or {}).get("confirmation_url")
     if not confirmation_url:
+        async with db_session() as session:
+            await practice.outcome(session,local_payment_id,"no_confirmation")
         raise HTTPException(status.HTTP_502_BAD_GATEWAY, "no_confirmation_url")
 
     # 3) Подставляем настоящий provider_payment_id.
@@ -407,9 +422,10 @@ async def create_payment(
         from .db.repo import utcnow as _now
         await session.execute(
             _upd(_P).where(_P.id == local_payment_id).values(
-                provider_payment_id=provider_pid, updated_at=_now(),
+                provider_payment_id=provider_pid, updated_at=_now(),checkout_data={"confirmation_url":confirmation_url},
             )
         )
+        await practice.outcome(session,local_payment_id)
         await session.commit()
 
     return {
@@ -519,7 +535,11 @@ async def yookassa_webhook(request: Request) -> dict:
 
     event = body.get("event") or ""
     obj = body.get("object") or {}
-    provider_pid = str(obj.get("id") or "").strip()
+    provider_pid = str(obj.get("payment_id" if event=="refund.succeeded" else "id") or "").strip()
+    if event=="refund.succeeded":
+        import re
+        if not re.fullmatch("[a-zA-Z0-9_-]{1,64}",provider_pid):
+            return {"ok":True}
     if not provider_pid:
         logger.warning("[yookassa/webhook] no object.id, event=%s", event)
         return {"ok": True}
@@ -536,13 +556,23 @@ async def yookassa_webhook(request: Request) -> dict:
         repo = Repo(session)
         payment = await repo.find_payment_by_provider_id(provider_pid)
         if payment is not None:
+            if not payment.recurring_subscription_id and payment.plan!="org":
+                # Same parent-first order as a concurrent account check or checkout.
+                await practice.lock_id(session,payment.user_id)
             payment = await repo.find_payment_by_id(payment.id, lock=True)
+        if event=="refund.succeeded":
+            if payment is not None:
+                await practice.refund(session,payment,confirmed)
+            return {"ok":True}
         if payment is None:
             # Вебхук мог обогнать запись provider_payment_id (у автосписаний
             # ответ ЮKassa и нотификация приходят почти одновременно) —
             # находим платёж по нашему id из metadata и дописываем связь.
             meta_pid = str((confirmed.get("metadata") or {}).get("payment_id") or "")
             if meta_pid.isdigit():
+                candidate = await repo.find_payment_by_id(int(meta_pid))
+                if candidate and not candidate.recurring_subscription_id and candidate.plan!="org":
+                    await practice.lock_id(session,candidate.user_id)
                 cand = await repo.find_payment_by_id(int(meta_pid), lock=True)
                 if cand is not None and (cand.provider_payment_id == provider_pid or str(cand.provider_payment_id or "").startswith("tmp_")):
                     cand.provider_payment_id = provider_pid

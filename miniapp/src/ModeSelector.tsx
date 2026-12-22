@@ -28,6 +28,8 @@ const API_BASE =
   "https://api-english.krichigindocs.ru";
 
 interface Props {
+  practiceCard?: React.ReactNode;
+  suppressGuide?:boolean;
   onReceiptClosed?:(success:boolean)=>void;
   payment?:string;
   onPick: (mode: Mode) => void;
@@ -42,7 +44,7 @@ interface MeStats {
   achievements_total: number;
 }
 
-export function ModeSelector({ onPick,payment,onReceiptClosed }: Props) {
+export function ModeSelector({ onPick,payment,onReceiptClosed,practiceCard,suppressGuide }: Props) {
   const flags = useContext(TrainingAvailability);
   const [userName, setUserName] = useState<string>("there");
   const [stats, setStats] = useState<MeStats | null>(null);
@@ -75,7 +77,7 @@ export function ModeSelector({ onPick,payment,onReceiptClosed }: Props) {
     // Если онбординг ещё не пройден (новый юзер) — открываем модалку.
     void fetchMe().then((me) => {
       if (!user?.first_name && me?.first_name) setUserName(me.first_name);
-      if (!payment && me && me.tutorial_done === false) {
+      if (!suppressGuide && !payment && me && !me.practice_member && !me.first_practice && me.tutorial_done === false) {
         setOnboardingAuto(true);
       }
       setCefr(me?.cefr_level || null);
@@ -109,6 +111,7 @@ export function ModeSelector({ onPick,payment,onReceiptClosed }: Props) {
 
       <main className="mode-selector__main">
         {!isAppMode() && !WebApp.initData && <nav className="study-links" aria-label="Сайт"><a href="/">На сайт</a><a href="/schools">Для школ</a><a href="/android">Как установить</a></nav>}
+        {practiceCard}
         <LevelProgressBar />
         <CourseHomeCard onOpen={() => onPick("learning")} onAvailability={setLearningEnabled} />
         <SerifH as="h1" size={32}>Что тренируем сегодня?</SerifH>

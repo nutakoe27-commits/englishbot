@@ -55,6 +55,23 @@ logging.basicConfig(
 )
 logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
+logging.getLogger("asyncmy").setLevel(logging.ERROR)  # duplicate-key warnings can contain identities
+
+class _PrivateArguments(logging.Filter):
+    """Drop variable arguments on sensitive transports. Retain static operation and error type."""
+    def filter(self,record):
+        if record.args and isinstance(record.args,tuple):
+            import re
+            record.msg=re.sub(r"%[-+0-9.]*[rsdif]", "…",str(record.msg))
+            record.args=()
+        if record.exc_info:
+            record.msg=str(record.msg)+" ("+record.exc_info[0].__name__+")"
+            record.exc_info=None
+        return True
+
+for _module in ("auth","payment_routes","recurring","yookassa","stt_providers","tts_providers",
+                "stt_file","llm_providers","voice","main"):
+    logging.getLogger("app."+_module).addFilter(_PrivateArguments())
 
 class _RequestPathFilter(logging.Filter):
     """Uvicorn logs raw paths for HTTP and WebSocket handshakes."""
@@ -83,9 +100,11 @@ async def lifespan(_: FastAPI):
     # Сам цикл проверяет рубильник YOOKASSA_RECURRING_ENABLED на каждом
     # проходе, поэтому включение/выключение не требует перезапуска логики.
     background_tasks = []
+    from .practice_state import expire_loop
     if db_ok:
         from .recurring import recurring_loop
         from .grammar_sessions import cleanup_loop
+        background_tasks.append(asyncio.create_task(expire_loop()))
         background_tasks.append(asyncio.create_task(recurring_loop()))
         background_tasks.append(asyncio.create_task(delivery_loop()))
         background_tasks.append(asyncio.create_task(cleanup_loop()))
@@ -109,11 +128,17 @@ app = FastAPI(
 
 @app.middleware("http")
 async def mytracker_install_context(request: Request, call_next):
+    from .practice_state import attributes, first_touch
+    touch = attributes.set(first_touch(request.headers))
     iid = request.headers.get("X-MyTracker-Instance-ID")
     marker = current_instance_id.set(iid if valid_instance_id(iid) else None)
     try:
-        return await call_next(request)
+        response = await call_next(request)
+        if request.url.path.startswith(("/api/first-practice","/api/auth/me","/api/admin/","/api/subscription-offers")):
+            response.headers["Cache-Control"] = "private, no-store"
+        return response
     finally:
+        attributes.reset(touch)
         current_instance_id.reset(marker)
 
 
@@ -198,6 +223,10 @@ app.include_router(grammar_router)
 app.include_router(srs_router)
 app.include_router(tts_router)
 app.include_router(learning_router)
+from .first_practice import router as practice_router
+from .practice_report import router as practice_report_router
+app.include_router(practice_report_router)
+app.include_router(practice_router)
 app.include_router(subscription_offer_router)
 app.include_router(subscription_offer_admin_router)
 

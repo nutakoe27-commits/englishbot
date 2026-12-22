@@ -75,6 +75,13 @@ const safePath = (path: string) =>
     ? path
     : "/404";
 
+export function registrationSource(incoming: URL) {
+  try {
+    if (incoming.searchParams.has("yclid")) sessionStorage.setItem("et_direct_v1","1");
+    if (sessionStorage.getItem("et_direct_v1")==="1" && channel==="paid") return "direct_ads";
+  } catch { /* storage is optional */ }
+  return channel==="paid"?"campaign":channel;
+}
 function source(incoming: URL) {
   const p = incoming.searchParams;
   let host = "";

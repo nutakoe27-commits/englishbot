@@ -217,6 +217,17 @@ export interface BroadcastStatusResponse {
 
 // ─── Endpoints ───────────────────────────────────────────────────────────────
 export const api = {
+  practiceReport:(query:string)=>request<import("./PracticeReport").Report>("/api/admin/subscription-offers/practice?"+query),
+  practiceCSV:async(query:string)=>{
+    const res=await fetch(API_BASE+"/api/admin/subscription-offers/practice?download=true&"+query,{headers:{"X-Admin-Token":getToken()||""},cache:"no-store"})
+    if(!res.ok||!res.headers.get("Content-Type")?.includes("text/csv"))throw Error("CSV")
+    const url=URL.createObjectURL(await res.blob())
+    const download=document.createElement("a")
+    download.href=url
+    download.download="first-practice.csv"
+    download.click()
+    setTimeout(()=>URL.revokeObjectURL(url),2000)
+  },
   subscriptionOffers: (days = 30) => request<SubscriptionOfferAnalytics>(`/api/admin/subscription-offers?days=${days}`),
   me: (token?: string) => request<{ ok: boolean }>("/api/admin/me", { token }),
   metrics: () => request<Metrics>("/api/admin/metrics"),

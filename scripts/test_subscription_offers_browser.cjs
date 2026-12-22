@@ -156,7 +156,7 @@ test('profile week goes straight to checkout with displayed terms, receipt email
  await f.page.getByRole('button',{name:'Продолжить к оплате'}).click();
  await f.page.waitForURL('**payment_id=123**');
  const pay=f.calls.filter(c=>c.path==='/api/payments/create').at(-1).body;
- assert.deepEqual(pay,{plan:'trial7',email:'receipt@example.invalid',recurring_consent:true,renew_amount_rub:999});
+ assert.deepEqual(pay,{placement:'profile',plan:'trial7',email:'receipt@example.invalid',recurring_consent:true,renew_amount_rub:999});
  assert(!f.calls.some(c=>c.path.endsWith('/claim') && c.body.trigger==='access'));
 });
 for(const [key,title] of [['monthly','Подписка на месяц'],['yearly','Подписка на год'],['twoyear','Подписка на 2 года']])test(`profile can buy ${key} without taking the introductory week`,async t=>{
@@ -185,7 +185,7 @@ test('CTA goes directly to checkout with consent and the displayed renewal price
  await offer(f.page).getByRole('button',{name:'Подключить 7 дней за 1 ₽'}).click();
  await f.page.waitForURL('**payment_id=123**');
  const pay=f.calls.find(c=>c.path==='/api/payments/create').body;
- assert.deepEqual(pay,{plan:'trial7',recurring_consent:true,renew_amount_rub:999});
+ assert.deepEqual(pay,{plan:'trial7',recurring_consent:true,renew_amount_rub:999,offer_impression_id:f.calls.find(c=>c.path.endsWith('/claim')).body.request_id});
  assert(!f.calls.some(c=>c.path==='/api/payments/promo/check'));
 });
 test('return from payment waits for confirmation without another introductory offer',async t=>{
@@ -317,7 +317,7 @@ test('manual promo checkout leaves the introductory week unchanged', async t => 
   assert.match(await plans.nth(1).innerText(), /799 ₽/);
   await plans.nth(1).click();
   await page.waitForURL('**payment_id=123**');
-  assert.deepEqual(calls.find(c=>c.path==='/api/payments/create').body,{plan:'monthly',promo_code:'OTHER'});
+  assert.deepEqual(calls.find(c=>c.path==='/api/payments/create').body,{plan:'monthly',placement:'profile',promo_code:'OTHER'});
 });
 
 test('promo deep link opens discounted catalogue before first subscription', async t => {

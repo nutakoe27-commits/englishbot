@@ -172,7 +172,7 @@ class WhisperSTTProvider:
                 try:
                     msg = json.loads(raw)
                 except Exception:
-                    logger.warning("[Whisper STT] непарсимое сообщение: %r", raw[:200])
+                    logger.warning("[Whisper STT] непарсимое сообщение")
                     continue
 
                 mtype = msg.get("type")
@@ -181,7 +181,6 @@ class WhisperSTTProvider:
                     continue
                 if mtype == "final":
                     text = (msg.get("text") or "").strip()
-                    logger.warning("[Whisper STT] final: %r", text)
                     if text:
                         yield ("final", text)
                     # После final сразу эмитим eou — это сигнал оркестратору
@@ -189,9 +188,9 @@ class WhisperSTTProvider:
                     yield ("eou", "")
                     return
                 if mtype == "error":
-                    logger.error("[Whisper STT] сервер вернул ошибку: %s", msg.get("message"))
+                    logger.error("[Whisper STT] сервер вернул ошибку")
                     break
-                logger.warning("[Whisper STT] неизвестное сообщение: %r", msg)
+                logger.warning("[Whisper STT] неизвестное сообщение")
         finally:
             if not pump_task.done():
                 pump_task.cancel()

@@ -1,0 +1,98 @@
+.pr {
+  font-size: 13px;
+  margin-bottom: 36px;
+  color: #273333;
+  min-width: 0;
+}
+.pr form {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.pr label {
+  font-size: 12px;
+  min-width: 0;
+}
+.pr form input,
+.pr form select,
+.pr button {
+  border: 1px solid #d3d9d6;
+  border-radius: 8px;
+  background: white;
+  font: inherit;
+  padding: 9px;
+  min-height: 40px;
+  color: inherit;
+}
+.pr input,
+.pr select {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin-top: 6px;
+  box-sizing: border-box;
+}
+.pr button {
+  background: #365b47;
+  color: white;
+  cursor: pointer;
+  font-weight: 600;
+}
+.pr details {
+  background: white;
+  border: 1px solid #e0e5e3;
+  border-radius: 12px;
+  padding: 0 16px;
+  margin-bottom: 10px;
+}
+.pr summary {
+  cursor: pointer;
+  font-weight: 600;
+  padding: 16px 0;
+  font-size: 15px;
+}
+.pr-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  border-top: 1px solid #edf0ef;
+  padding: 12px 0;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.pr-row small {
+  display: block;
+  color: #626d75;
+  font-size: 11px;
+}
+.pr details p {
+  line-height: 1.6;
+  color: #4d555a;
+}
+.pr h3 {
+  font-size: 15px;
+  margin-top: 20px;
+}
+@media (max-width: 800px) {
+  .pr form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pr-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .pr-row > :first-child {
+    grid-column: 1/-1;
+  }
+  .pr summary {
+    font-size: 14px;
+  }
+  .pr details {
+    padding: 0 12px;
+  }
+  .pr .so-header {
+    flex-wrap: wrap;
+  }
+}

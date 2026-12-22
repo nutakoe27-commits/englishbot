@@ -3,6 +3,7 @@ import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YA
 import { api, type SubscriptionOfferAnalytics } from "./api";
 import { fmtDate, fmtRub } from "./ui";
 import "./SubscriptionOffersPage.css";
+import { PracticeReport } from "./PracticeReport";
 
 const number = (value: number) => value.toLocaleString("ru-RU");
 
@@ -22,6 +23,7 @@ export function SubscriptionOffersPage({ onUser }: { onUser: (id: number) => voi
   }, [days, reload]);
 
   return <div className="so-analytics" aria-busy={loading}>
+    <PracticeReport/>
     <div className="so-header">
       <div><div className="so-eyebrow">Обратная связь и предложения</div><h2>Почему не оформляют подписку</h2></div>
       <label className="so-period">Период<select value={days} onChange={event => setDays(Number(event.target.value))}>

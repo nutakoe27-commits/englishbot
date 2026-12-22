@@ -1,5 +1,8 @@
 """Daily totals of LLM tokens reported by the serving API."""
 import logging
+from contextvars import ContextVar
+
+practice_usage = ContextVar("practice_usage",default=None)
 from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import text
@@ -17,6 +20,9 @@ async def record(external, usage):
     counts = [usage.get(key) for key in ("prompt_tokens", "completion_tokens")]
     if any(type(n) is not int or n < 0 for n in counts):
         return
+    meter = practice_usage.get()
+    if meter is not None:
+        meter.update(input_tokens=counts[0],output_tokens=counts[1])
     try:
         async with db_session() as session:
             await session.execute(text("""
