@@ -84,7 +84,8 @@ clearIntent();
 
 // Only known, non-sensitive intra-page anchors may survive boot. Read the
 // attribution channel and special actions from the original URL, never a log.
-const anchor=/^#(calc|pricing|school-order|practice)$/.test(incoming.hash)?incoming.hash:"";
+const startLevel=/^#(A1|A2|B1|B2|C1)$/.test(incoming.hash)?incoming.hash.slice(1):undefined;
+const anchor=/^#(calc|pricing|school-order|practice|catalog)$/.test(incoming.hash)?incoming.hash:"";
 history.replaceState(history.state,"",entry.path+anchor);
 if(entry.study||entry.payment){
   const robots=document.createElement("meta");
@@ -148,7 +149,7 @@ function Root(){
       setLogin(false);setState("member");
     }}/>;
   if(!protectedEntry||(entry.path==="/schools"&&authed)){
-    return <PublicSite path={entry.path} authed={authed} connect={connect} payment={entry.payment}
+    return <PublicSite startLevel={startLevel} path={entry.path} authed={authed} connect={connect} payment={entry.payment}
       onLogin={startLogin} onOpenApp={openApp}/>;
   }
   if(state==="offline")return <div className="site-retry">Не удалось проверить вход. <button onClick={()=>location.reload()}>Повторить</button></div>;
@@ -169,6 +170,6 @@ function Reveal(){
 }
 const tree=<React.StrictMode><Reveal/></React.StrictMode>;
 // Stateful returns (saved score, school calculator, OAuth) are fresh mounts.
-if(root.hasChildNodes()&&!entry.study&&!callback&&!entry.payment&&!["/schools","/level"].includes(entry.path)&&entry.path===incoming.pathname)
+if(!startLevel&&root.hasChildNodes()&&!entry.study&&!callback&&!entry.payment&&!["/schools","/level"].includes(entry.path)&&entry.path===incoming.pathname)
   ReactDOM.hydrateRoot(root,tree);
 else ReactDOM.createRoot(root).render(tree);
