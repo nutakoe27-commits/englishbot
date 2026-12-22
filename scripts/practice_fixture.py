@@ -118,10 +118,20 @@ async def main():
             for i, answer in enumerate(
                 ["I want coffee.", "Large, please", "Milk please", "I wants it to go.", "No, thanks."]
             ):
-                response = await c.post(
-                    "/api/first-practice/answer",
-                    json={"answer": answer, "revision": d["revision"], "request_id": str(uuid4())},
-                )
+                for attempt in range(2):
+                    response = await c.post(
+                        "/api/first-practice/answer",
+                        json={"answer": answer, "revision": d["revision"], "request_id": str(uuid4())},
+                    )
+                    if (
+                        attempt or not os.environ.get("LOCAL_GPU_FIXTURE")
+                        or response.status_code != 503
+                        or response.json().get("detail") != "invalid_feedback"
+                    ):
+                        break
+                    state = (await c.post("/api/first-practice/state", json={})).json()
+                    assert state["n"] == i and state["revision"] == d["revision"]
+                    print("invalid feedback, number unchanged, one explicit retry", i + 1)
                 if response.status_code != 200:
                     raise RuntimeError(
                         "step "
@@ -132,6 +142,7 @@ async def main():
                         + str(response.json().get("detail"))
                     )
                 d = response.json()
+                assert d["n"] == i + 1
                 print("turn", d["n"], d["turns"][-1]["tip"], d["turns"][-1]["better"])
             assert d["completed"] and not d["prompt"]
             result = (

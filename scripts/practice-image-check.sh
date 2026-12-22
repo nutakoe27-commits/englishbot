@@ -23,10 +23,12 @@ if [[ ${LOCAL_ONLY_GPU:-0} == 1 ]]; then
   docker compose exec -T backend python -c '
 import os
 from urllib.parse import urlsplit
-for key in ("VLLM_BASE_URL","VLLM_MODEL_NAME","VLLM_API_KEY","WHISPER_STT_URL","KOKORO_TTS_URL"):
+for key in ("VLLM_BASE_URL","VLLM_MODEL_NAME","WHISPER_STT_URL","KOKORO_TTS_URL"):
     value=os.environ.get(key,"")
     if key.endswith("URL"):
-        assert urlsplit(value).hostname=="host.docker.internal"
+        url=urlsplit(value)
+        assert url.hostname=="host.docker.internal" and not url.username and not url.password
+        assert not url.query and not url.fragment
     if value:
         assert "\n" not in value
         print(key+"="+value)' </dev/null |

@@ -181,6 +181,18 @@ class PracticeTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual((await self.send(1, reply="No, thanks."))["n"], 1)
 
+    async def test_avoid_reversing_known_order(self):
+        await self.start()
+        await self.send(1)
+        await self.send(2, reply="Large, please.")
+        self.model.return_value = json.dumps(dict(json.loads(TIP), better="No milk for me, thanks."))
+        await self.send(3, reply="Milk please", status=503)
+        self.model.return_value = json.dumps(dict(json.loads(TIP), better="Yes, a splash of milk."))
+        self.assertEqual((await self.send(3, reply="Milk please"))["n"], 3)
+        self.model.return_value = json.dumps(dict(json.loads(TIP), better="For to go, please."))
+        await self.send(4, reply="To go.", status=503)
+        self.assertEqual((await self.post())["n"], 3)
+
     async def test_recover_invalid_model_silence_and_revoke_inflight(self):
         await self.start()
         await self.send(1, status=422, reply="   ")

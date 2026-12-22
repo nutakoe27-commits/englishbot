@@ -45,6 +45,10 @@ achieved — true только когда на пятом шаге цель сц
 Для ответа на предложение чего-то ещё "No, thanks." — это уже вежливый отказ. Не добавляй please.
 "Milk, please" — естественная просьба, с milk в значении вещества артикль не нужен.
 Не советуй добавлять то, что уже сказано. Если вежливость соблюдена, объясни другой полезный оборот.
+Не меняй выбор ученика на противоположный. Сохрани согласие или отказ, размер и способ подачи.
+В кофейне "To go" и "For here" — разные конструкции. Для заказа с собой подойдёт "Takeaway, please."
+"Milk please" — согласие на молоко, например "Yes, with a little milk, please."
+Не повторяй reply в better с изменёнными запятыми или регистром.
 В поле tip пиши по-русски. Используй только русский и английский алфавиты. Разбирай реплику reply."""
 
 
@@ -105,6 +109,13 @@ async def feedback(scene, difficulty, n, prompt, turns, answer, meter):
         parsed.kind == "correction" or re.search(r"\bplease\b", parsed.tip + " " + parsed.better, re.I)
     ):
         raise Failure("invalid_feedback")
+    if scene == "coffee":
+        if re.search(r"\bfor to go\b", parsed.better, re.I):
+            raise Failure("invalid_feedback")
+        if n == 2 and prompt["en"] == "Would you like milk?":
+            accepts = re.fullmatch(r"(?:yes|milk|yes,? milk)(?:,? please)?[.!]?", answer, re.I)
+            if accepts and re.search(r"\b(no|without|don't|not)\b", parsed.better, re.I):
+                raise Failure("invalid_feedback")
     result = parsed.model_dump()
     result["achieved"] = bool(n == 4 and parsed.achieved and len(request["previous"]) == 4)
     if scene == "coffee":
