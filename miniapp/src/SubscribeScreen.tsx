@@ -22,7 +22,7 @@ import {
   type MeInfo,
   type Plan,
 } from "./auth";
-import { ymHit, ymReachGoal } from "./metrika";
+import { ymHit, ymReachGoal,confirmedReturn } from "./metrika";
 import { Button } from "./ds-react/Button";
 import { IconButton } from "./ds-react/IconButton";
 import { NoteCard } from "./ds-react/NoteCard";
@@ -94,11 +94,7 @@ export function SubscribeScreen({ onClose, onPaid, initialReturnPaymentId, initi
       if (s?.status === "succeeded") {
         setReturnStatus("succeeded");
         ymHit(window.location.origin + "/subscribe/thanks", "Спасибо за оплату");
-        ymReachGoal("subscription_paid", {
-          plan: s.plan,
-          amount_rub: s.amount_rub,
-          days: s.days_granted,
-        });
+        void confirmedReturn("subscription_paid",returnPaymentId);
         await fetchMe();
         onPaid?.();
         window.dispatchEvent(new Event("subscription:paid"));
@@ -165,6 +161,7 @@ export function SubscribeScreen({ onClose, onPaid, initialReturnPaymentId, initi
         intro ? { recurring_consent: true,
           renew_amount_rub: planInfo?.renew_amount_rub ?? plans.find(p => p.key === "monthly")?.amount_rub ?? 999 } : undefined);
       if (r.ok && r.confirmation_url) {
+        window.dispatchEvent(new Event("et:checkout"));
         window.location.href = r.confirmation_url;
         return;
       }

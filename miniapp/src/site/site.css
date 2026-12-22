@@ -346,3 +346,60 @@ html:has(.lp-drawer) {
 .guide [id] {
   scroll-margin-top: 94px;
 }
+.lp .et-icon-btn {
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+}
+[data-theme="dark"]
+  .login-v2
+  :is(
+    .login-v2__tab.is-active,
+    .login-v2__channel,
+    .login-v2__divider,
+    .login-v2__alt-caption
+  ) {
+  color: #c3dcb3;
+}
+[data-theme="dark"] .login-v2 .login-v2__input::placeholder {
+  color: #baafa1;
+}
+.login-v2__input {
+  font-size: 16px;
+}
+.lp .guide-copy li,
+.guide-hero li {
+  line-height: 1.6;
+}
+.guide .lp-btn:disabled {
+  opacity: 0.74;
+  cursor: not-allowed;
+}
+.guide .scene-reply {
+  padding: 12px 16px;
+  background: var(--surface);
+  border-left: 3px solid var(--accent);
+  border-radius: 3px 15px 15px 3px;
+}
+@media (max-width: 760px) {
+  .guide-hero .guide-actions {
+    gap: 8px;
+  }
+  .guide-hero .guide-kicker {
+    margin-bottom: 9px;
+  }
+  .guide-hero .guide-paper {
+    padding: 16px;
+  }
+  .guide-hero:has(.practice) {
+    padding-top: 24px;
+    gap: 14px;
+  }
+}

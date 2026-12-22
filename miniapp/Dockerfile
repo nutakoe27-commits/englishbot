@@ -32,7 +32,7 @@ FROM nginx:alpine
 # Копируем собранную статику
 COPY --from=builder /app/dist /usr/share/nginx/html
 
-# Встроенный nginx.conf с SPA-fallback (все маршруты → index.html)
+# Встроенный nginx.conf с отдельными HTML для страниц, приложения и ошибки 404
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 EXPOSE 80

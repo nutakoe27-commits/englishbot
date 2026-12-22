@@ -288,7 +288,7 @@ export const scenes: Record<string, Scene> = {
         hint: "check another store — проверить другой магазин.",
         sample: "Could you check another store?",
         check: /\b(can|could) you check (in )?another (store|shop|branch)\b/i,
-        rule: "После Could you идёт check, а перед единственным числом — another.",
+        rule: "После Could you идёт check, а перед существительным в единственном числе — another.",
         reply: "Our other store has one. Shall I put it on hold?",
       },
       {
@@ -548,7 +548,7 @@ export const scenes: Record<string, Scene> = {
         label: "The bill, please.",
         level: "A1",
         question: "Anything else?",
-        task: "Закажи счёт на двоих с помощью Could we.",
+        task: "Попроси счёт на двоих с помощью Could we.",
         sample: "Could we have the bill, please?",
         hint: "the bill — счёт.",
         check: /could we (get|have) the (bill|check)/i,

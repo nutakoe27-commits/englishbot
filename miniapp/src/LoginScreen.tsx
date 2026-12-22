@@ -110,7 +110,7 @@ export function LoginScreen({ onAuthed,onCancel,beforeOAuth,oauthError,register=
         </div>
 
         <SerifH as="h1" size={28} className="login-v2__title">
-          {register && tab==="register" ? "Регистрация в English Tutor" : "Вход в English Tutor"}
+          {tab==="register" ? "Регистрация в English Tutor" : "Вход в English Tutor"}
         </SerifH>
         <p className="login-v2__subtitle">
           Говори, слушай, учи грамматику и слова с AI-репетитором. Войди, чтобы
@@ -162,7 +162,7 @@ export function LoginScreen({ onAuthed,onCancel,beforeOAuth,oauthError,register=
         <form className="login-v2__form" onSubmit={submit}>
           {tab === "register" && (
             <input
-              className="login-v2__input"
+              className="login-v2__input" aria-label="Имя"
               type="text"
               placeholder="Имя (необязательно)"
               value={firstName}
@@ -173,7 +173,7 @@ export function LoginScreen({ onAuthed,onCancel,beforeOAuth,oauthError,register=
           )}
           <input
             className="login-v2__input"
-            type="email"
+            type="email" aria-label="Email"
             placeholder="Email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -184,7 +184,7 @@ export function LoginScreen({ onAuthed,onCancel,beforeOAuth,oauthError,register=
           />
           <input
             className="login-v2__input"
-            type="password"
+            type="password" aria-label="Пароль"
             placeholder={tab === "register" ? "Пароль (от 8 символов)" : "Пароль"}
             value={password}
             onChange={(e) => setPassword(e.target.value)}

@@ -87,7 +87,7 @@ export function installFetchAuth(): void {
     return orig(input, init).then(response => {
       if(response.status===401 && sentToken && sentToken===getToken() &&
          new URL(response.url || window.location.href).origin===new URL(API_BASE).origin &&
-         !response.url.includes("/api/auth/")){
+         (!response.url.includes("/api/auth/") || (response.url.endsWith("/api/auth/me") && !init?.signal))){
         clearToken();
         window.dispatchEvent(new Event("et:expired"));
       }
@@ -99,7 +99,9 @@ export function installFetchAuth(): void {
   };
 }
 
+export let telegramRegistration = false;
 interface AuthResult {
+  registered?: boolean;
   token: string;
   user: unknown;
 }
@@ -119,6 +121,7 @@ export async function loginTelegramInitData(initData: string): Promise<boolean> 
     if (!res.ok) return false;
     const data = (await res.json()) as AuthResult;
     if (data.token) {
+      telegramRegistration = data.registered === true;
       setToken(data.token);
       return true;
     }
@@ -218,6 +221,7 @@ export async function startYandexFlow(mode: "login" | "link"): Promise<YandexSta
 }
 
 export interface YandexCallback {
+  registered?: boolean;
   jwt?: string;
   mode?: "login" | "link";
   merged?: boolean;
@@ -264,6 +268,7 @@ export function extractYandexCallback(): YandexCallback | null {
   }
   if (err) out.error = err;
   if (mode === "login" || mode === "link") out.mode = mode;
+  if (mode === "login" && jwt && params.get("registered")==="1") out.registered=true;
   if (params.get("merged") === "1") out.merged = true;
   try {
     window.history.replaceState(
@@ -801,9 +806,13 @@ export function logout(): void {
 
 /** Проверить, что сохранённый токен ещё валиден (GET /api/auth/me). */
 export async function verifySession(): Promise<boolean> {
-  if (!getToken()) return false;
+  const token=getToken();
+  if (!token) return false;
+  const controller = new AbortController();
+  const timer = setTimeout(()=>controller.abort(),8500);
   try {
-    const res = await fetch(`${API_BASE}/api/auth/me`, {signal:AbortSignal.timeout(8500),cache:"no-store"});
+    const res = await fetch(`${API_BASE}/api/auth/me`, {signal:controller.signal,cache:"no-store"});
+    if(getToken()!==token)return false;
     if (res.ok) {
       // Сразу привязываем аналитику к аккаунту — до первой цели.
       try {
@@ -816,7 +825,7 @@ export async function verifySession(): Promise<boolean> {
     return false;
   } catch {
     return false;
-  }
+  } finally { clearTimeout(timer); }
 }
 
 

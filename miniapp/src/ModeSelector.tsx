@@ -28,6 +28,7 @@ const API_BASE =
   "https://api-english.krichigindocs.ru";
 
 interface Props {
+  onReceiptClosed?:(success:boolean)=>void;
   payment?:string;
   onPick: (mode: Mode) => void;
   onLoggedOut?: () => void;
@@ -41,7 +42,7 @@ interface MeStats {
   achievements_total: number;
 }
 
-export function ModeSelector({ onPick,payment }: Props) {
+export function ModeSelector({ onPick,payment,onReceiptClosed }: Props) {
   const flags = useContext(TrainingAvailability);
   const [userName, setUserName] = useState<string>("there");
   const [stats, setStats] = useState<MeStats | null>(null);
@@ -57,6 +58,7 @@ export function ModeSelector({ onPick,payment }: Props) {
   const [learningEnabled, setLearningEnabled] = useState(false);
   // Если юзер вернулся с ЮKassa — в URL ?payment_id=N. Открываем SubscribeScreen
   // в режиме «return» с поллингом статуса.
+  const [paid,setPaid]=useState(false);
   const [returnPaymentId, setReturnPaymentId] = useState<number|null>(()=>payment?Number(payment):null);
   useEffect(()=>{if(returnPaymentId)setSubscribeOpen(true)},[returnPaymentId]);
 
@@ -220,8 +222,9 @@ export function ModeSelector({ onPick,payment }: Props) {
 
       {subscribeOpen && (
         <SubscribeScreen
-          onClose={() => { setSubscribeOpen(false); setReturnPaymentId(null); }}
+          onClose={() => { setSubscribeOpen(false); if(returnPaymentId)onReceiptClosed?.(paid);setReturnPaymentId(null); }}
           onPaid={() => {
+            setPaid(true);
             // Подписка активировалась — обновим stats/me в фоне.
             void fetchMe();
           }}

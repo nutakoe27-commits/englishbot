@@ -7,7 +7,8 @@
     "dev": "vite",
     "typecheck": "tsc -p tsconfig.app.json && tsc -p tsconfig.node.json",
     "build": "npm run typecheck && node scripts/build.mjs",
-    "preview": "node scripts/preview.mjs"
+    "preview": "node scripts/preview.mjs",
+    "test:public": "node --test tests/content.cjs && node tests/seo.cjs && node tests/navigation.cjs && node tests/journeys.cjs /speaking/interview /speaking/travel /dialogues /dialogues/shop /dialogues/airport /dialogues/hotel /dialogues/restaurant /dialogues/introductions /dialogues/doctor /podcasts && node tests/scenes.cjs && node tests/sessions.cjs && node tests/media.cjs && node tests/events.cjs && node tests/offline.cjs && node tests/layout.cjs"
   },
   "dependencies": {
     "@twa-dev/sdk": "^7.6.0",
@@ -19,7 +20,7 @@
     "@types/react-dom": "^18.3.0",
     "@vitejs/plugin-react": "^4.3.1",
     "lucide": "0.468.0",
-    "playwright": "1.58.2",
+    "playwright": "1.66.0",
     "prettier": "3.5.3",
     "typescript": "^5.5.3",
     "vite": "^5.4.1"

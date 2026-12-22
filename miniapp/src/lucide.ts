@@ -1,7 +1,7 @@
 /**
- * lucide.ts — helper для рендеринга иконок lucide через CDN.
+ * lucide.ts — helper для рендеринга иконок lucide из локального пакета.
  *
- * lucide подключен как <script src="...unpkg.com/lucide@latest"> в index.html.
+ * Скрипт запрашивается при первом появлении иконок.
  * Иконки используются как <i data-lucide="user-round" /> в JSX, и lucide
  * заменяет их на inline <svg> при вызове window.lucide.createIcons().
  *
@@ -30,7 +30,7 @@ let _iconsScheduled = false;
 export function renderIcons(): void {
   if (!window.lucide && !document.getElementById("lucide-lib")) {
     const tag=document.createElement("script");
-    tag.id="lucide-lib";tag.src="/lucide.min.js";tag.onload=renderIcons;
+    tag.id="lucide-lib";tag.src=import.meta.env.DEV?"/node_modules/lucide/dist/umd/lucide.min.js":"/lucide.min.js";tag.onload=renderIcons;
     document.head.appendChild(tag);
   }
   if (_iconsScheduled) return;

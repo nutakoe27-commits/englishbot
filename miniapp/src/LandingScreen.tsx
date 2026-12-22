@@ -1,18 +1,4 @@
-/**
- * LandingScreen.tsx — публичная landing-страница для холодного трафика.
- *
- * Показывается до LoginScreen для не-залогиненных юзеров (см. main.tsx).
- * Цель — конверсия в регистрацию ~20% (по исследованию ниши).
- *
- * Структура (по итогам исследования рынка AI-English): hero с killer-feature
- * (голосовая практика с разбором ошибок на русском), боль→решение, 4 режима,
- * скриншоты, social proof (реальные отзывы), цена, FAQ, финальный CTA.
- *
- * Технически — обычный React-компонент в SPA. Если конверсия подтвердится,
- * Этап 2 — вынести в отдельный Vite entry point с pre-rendered HTML, чтобы
- * не тянуть бандл приложения и улучшить SEO/LCP.
- */
-
+/** Public home. The same component supplies build-time HTML and interactive controls. */
 import { useEffect } from "react";
 import { ymReachGoal } from "./metrika";
 import {Header,Footer,type Visitor} from "./site/Layout";
@@ -266,7 +252,7 @@ function Pricing({
       <div className="lp-container">
         <h2 className="lp-h2 lp-h2--center">Стоимость</h2>
         <p className="lp-section__sub">
-          При первой личной покупке можно выбрать 7 дней за 1 ₽. Затем автоматически списывается 999 ₽ каждые 30 дней до отмены.
+          При первой личной покупке без активной подписки может быть доступна неделя за 1 ₽. Затем автоматически списывается 999 ₽ каждые 30 дней до отмены.
           Сумма и период списаний указаны перед оплатой. Отмена — в профиле.
         </p>
         <div className="lp-plans">
@@ -277,7 +263,7 @@ function Pricing({
             hint="Затем — месячный тариф с автопродлением"
             onCta={onCta}
             onBuy={() => onBuy("trial7")}
-            ctaLabel="Начать за 1 ₽"
+            ctaLabel="Посмотреть условия"
           />
           <PlanCard
             title="Месячный"
@@ -286,7 +272,7 @@ function Pricing({
             hint="Доступ на 30 дней"
             onCta={onCta}
             onBuy={() => onBuy("monthly")}
-            ctaLabel="Начать за 1 ₽"
+            ctaLabel="Посмотреть условия"
             highlighted
           />
           <PlanCard
@@ -297,7 +283,7 @@ function Pricing({
             hint="Выгода 50% — для тех, кто уже втянулся"
             onCta={onCta}
             onBuy={() => onBuy("yearly")}
-            ctaLabel="Начать за 1 ₽"
+            ctaLabel="Посмотреть условия"
           />
         </div>
         <p className="lp-offer-link">
@@ -378,7 +364,7 @@ function Faq() {
     },
     {
       q: "А если не понравится?",
-      a: <>При первом подключении можно попробовать все занятия 7 дней за 1 ₽. Затем подписка автоматически продлевается
+      a: <>Если доступно пробное предложение, первые 7 дней стоят 1 ₽. Затем подписка автоматически продлевается
         по месячному тарифу. Отменить автопродление можно в профиле до следующего списания.</>,
     },
   ];
@@ -407,14 +393,14 @@ function FinalCta({ onCta, onBuy }: { onCta: () => void; onBuy: () => void }) {
         <h2 className="lp-h2">Хватит молчать.<br />Скажи первую фразу сегодня.</h2>
         <div className="lp-cta-pair">
           <button type="button" className="lp-btn lp-btn--primary lp-btn--lg" onClick={onCta}>
-            Начать за 1 ₽
+            Посмотреть условия
           </button>
           <button type="button" className="lp-btn lp-btn--ghost lp-btn--md" onClick={onBuy}>
             Посмотреть тарифы
           </button>
         </div>
         <p className="lp-final__note">
-          7 дней за 1 ₽ при первом подключении. Затем подписка продлевается ежемесячно. Автопродление можно отключить в профиле.
+          Доступность пробной недели за 1 ₽ и сумму автопродления проверь перед оплатой. Автопродление можно отключить в профиле.
         </p>
       </div>
     </section>

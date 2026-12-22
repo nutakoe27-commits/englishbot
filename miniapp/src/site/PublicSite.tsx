@@ -1,5 +1,5 @@
 import { Podcasts } from "./Podcasts";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { LandingScreen } from "../LandingScreen";
 import { LevelLanding } from "../LevelLanding";
 import { SchoolsLanding } from "../SchoolsLanding";
@@ -170,9 +170,6 @@ function Android() {
 }
 export function PublicSite(props: Props) {
   const { path } = props;
-  useEffect(() => {
-    if (pages[path] && !props.payment) ymReachGoal("public_view");
-  }, [path, props.payment]);
   if (path === "/")
     return <LandingScreen {...props} onLogin={props.onOpenApp} />;
   if (path === "/level") return <LevelLanding {...props} />;

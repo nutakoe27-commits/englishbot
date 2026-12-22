@@ -198,7 +198,7 @@ export function Situations({
               ))}
             </div>
           )}
-          {task.reply && (
+          {id === "restaurant" && task.reply && (
             <p className="scene-reply" lang="en">
               <b>{scene.roles[task.reverse ? 1 : 0]}</b> · {task.reply}
             </p>

@@ -22,10 +22,9 @@ export function getRegistration(): ServiceWorkerRegistration | null {
 export async function registerServiceWorker(): Promise<ServiceWorkerRegistration | null> {
   if (typeof window === "undefined" || !("serviceWorker" in navigator)) return null;
   try {
-    registration = await navigator.serviceWorker.register("/sw.js", { scope: "/" });
-    // Проверяем обновление сразу: браузер сам сходит за новым sw.js не раньше
-    // чем через сутки, а нам нужно, чтобы правки доезжали с выкатом.
-    void registration.update().catch(() => undefined);
+    // Registration already checks for a changed worker. A second immediate
+    // update can stall navigations while Chromium throttles repeated jobs.
+    registration = await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache:"none" });
     return registration;
   } catch {
     return null;

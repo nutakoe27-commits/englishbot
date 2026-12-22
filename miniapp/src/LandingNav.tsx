@@ -37,12 +37,25 @@ export function LandingNav({ badge, brandHref = "/", items, cta }: Props) {
   // Пока панель открыта: блокируем прокрутку фона и слушаем Esc.
   useEffect(() => {
     if (!open) return;
+    const previousFocus = document.activeElement;
+    const panel = panelRef.current;
     const prev = document.body.style.overflow;
+    panel?.querySelector("button")?.focus();
     document.body.style.overflow = "hidden";
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+      if (e.key !== "Tab" || !panel) return;
+      const items=panel.querySelectorAll<HTMLElement>("a[href],button");
+      const first=items[0],last=items[items.length-1];
+      if(document.activeElement===(e.shiftKey?first:last)){
+        e.preventDefault();
+        (e.shiftKey?last:first)?.focus();
+      }
+    };
     window.addEventListener("keydown", onKey);
     return () => {
       document.body.style.overflow = prev;
+      if(previousFocus instanceof HTMLElement)previousFocus.focus();
       window.removeEventListener("keydown", onKey);
     };
   }, [open]);

@@ -107,6 +107,19 @@ function readSaved(): Saved | null {
   }
 }
 
+let pendingClaim:ReturnType<typeof claimLevelTest>|undefined;
+export function claimSavedTest(){
+ const value=readSaved();
+ if(!value?.result.locked || pendingClaim)return;
+ pendingClaim=claimLevelTest(value.test_id);
+ void pendingClaim.then(r=>{
+   if(r?.result){
+     writeSaved(value.test_id,r.result);
+     ymReachGoal("level_landing_claimed",{level:r.result.cefr});
+   }
+ }).finally(()=>{pendingClaim=undefined});
+}
+
 function writeSaved(test_id: string, result: LevelResult): void {
   try {
     if(!result.locked){sessionStorage.removeItem(SAVE_KEY);return}
@@ -151,7 +164,7 @@ export function LevelLanding({ authed, onLogin, onOpenApp }: Props) {
   // Вошёл — забираем анонимно пройденный тест себе. Тут же приходит полный
   // результат: разбивка по навыкам, которую аноним не получал.
   useEffect(() => {
-    if (!authed || !testId || !locked) return;
+    if (!authed || !testId || !locked || claimLost) return;
     let alive = true;
     void (async () => {
       const r = await claimLevelTest(testId);
@@ -165,7 +178,7 @@ export function LevelLanding({ authed, onLogin, onOpenApp }: Props) {
       }
     })();
     return () => { alive = false; };
-  }, [authed, testId, locked]);
+  }, [authed, testId, locked,claimLost]);
 
   // AI-разбор — только когда стена уже пройдена. Грузится поверх уровня.
   useEffect(() => {
@@ -350,8 +363,8 @@ export function LevelLanding({ authed, onLogin, onOpenApp }: Props) {
               <div className="guide-result">
                 <h2>Попробуй ответить вслух</h2>
                 <p lang="en">{result.cefr.startsWith("A")?"What’s your name? What do you like doing?":"Tell me about a challenge at work. How did you solve it?"}</p>
-                <a className="guide-link" href={practiceLink(result.cefr.startsWith("A")?"introductions":"interview",result.cefr,result.cefr==="A2"?1:result.cefr.startsWith("A")?0:2)} onClick={()=>ymReachGoal("level_practice",{level:result.cefr})}>{result.cefr.startsWith("A")?"Знакомство":"Собеседование"} с ИИ · {result.cefr} →</a>
-                <a className="guide-link" href={result.cefr.startsWith("A")?"/dialogues/introductions#"+result.cefr:"/speaking/interview#B2"}>Сначала потренироваться по образцу →</a>
+                <a className="guide-link" href={practiceLink(result.cefr.startsWith("A")?"introductions":"interview",result.cefr,result.cefr==="A2"?1:result.cefr.startsWith("A")?0:2)+"&from=level"} onClick={()=>ymReachGoal("level_practice",{level:result.cefr})}>{result.cefr.startsWith("A")?"Знакомство":"Собеседование"} с ИИ · {result.cefr} →</a>
+                <a className="guide-link" href={result.cefr.startsWith("A")?"/dialogues/introductions#"+result.cefr:"/speaking/interview#"+(result.cefr==="B1"?"B1":"B2")}>Сначала потренироваться по образцу →</a>
               </div>
               {locked && !authed && (
                 <div className="lvl-locked">
@@ -392,18 +405,14 @@ export function LevelLanding({ authed, onLogin, onOpenApp }: Props) {
 
               {claimLost && (
                 <div className="lvl-locked">
-                  <p className="lvl-locked__title">Разбор уже не собрать</p>
+                  <p className="lvl-locked__title">Не удалось получить разбор</p>
                   <p className="lvl-locked__sub">
-                    Результат теста хранится час, и этот час истёк. Уровень
-                    выше — настоящий, а за разбором пройди тест в приложении:
-                    полная версия и точнее, и подробнее.
+                    Уровень и баллы видны выше. Проверь соединение и попробуй ещё раз.
+                    Сервер хранит результат ограниченное время.
                   </p>
-                  <button
-                    type="button"
-                    className="lp-btn lp-btn--primary lp-btn--lg lvl-locked__cta"
-                    onClick={onOpenApp}
-                  >
-                    Открыть приложение
+                  <button type="button" className="lp-btn lp-btn--primary lp-btn--lg lvl-locked__cta"
+                    onClick={()=>setClaimLost(false)}>
+                    Повторить запрос
                   </button>
                 </div>
               )}

@@ -188,6 +188,9 @@ function pcm16ToFloat32(buffer: ArrayBuffer): Float32Array<ArrayBuffer> {
 
 import type { GuidedModule } from "./learningApi";
 
+import {scenes} from "./site/scenes";
+import {evening} from "./site/Practice";
+import {episodes} from "./site/Podcasts";
 import {topics, type Lesson} from "./site/routes";
 interface AppProps {
   lesson?: Lesson;
@@ -198,6 +201,7 @@ interface AppProps {
 export default function App({ onExit, course,lesson }: AppProps = {}) {
   const firstVoice=useRef(false);
   const [appState, setAppState] = useState<AppState>("idle");
+  useEffect(()=>{if(lesson)ymReachGoal("scenario_restored",{exercise:lesson.id,level:lesson.level})},[lesson]);
   const [conversationStarted, setConversationStarted] = useState(false);
   const [dialogLog, setDialogLog] = useState<DialogEntry[]>([]);
   const [statusText, setStatusText] = useState<string>("Getting ready…");
@@ -482,12 +486,32 @@ export default function App({ onExit, course,lesson }: AppProps = {}) {
     }
   }, []);
 
-  // ── Запрос микрофона при старте приложения ────────────────────────────────
-  // Делаем это в useEffect сразу после mount — пользователь ещё ничего не нажимал,
-  // но уже понимает, что открыл голосовое приложение.
+  const micGeneration=useRef(0);
+  const releaseMicrophone = useCallback(() => {
+    micGeneration.current++;
+    const ctx=audioCtxRef.current;
+    audioCtxRef.current=null;
+    if(ctx&&ctx.state!=="closed")void ctx.close().catch(()=>{});
+    if (sourceNodeRef.current) {
+      sourceNodeRef.current.disconnect();
+      sourceNodeRef.current = null;
+    }
+    if (workletNodeRef.current) {
+      workletNodeRef.current.disconnect();
+      workletNodeRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+  }, []);
+
+  // Запрашиваем микрофон только после явного запуска голосового режима.
   const initMicrophone = useCallback(async () => {
+    const generation=++micGeneration.current;
+    let timer:number|undefined;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
+      const request = navigator.mediaDevices.getUserMedia({
         audio: {
           sampleRate: 16000,
           channelCount: 1,
@@ -496,6 +520,16 @@ export default function App({ onExit, course,lesson }: AppProps = {}) {
           autoGainControl: true,
         },
       });
+      const stream=await Promise.race([
+        request.then(stream=>{
+          if(generation!==micGeneration.current){
+            stream.getTracks().forEach(t=>t.stop());
+            throw new Error("cancelled");
+          }
+          return stream;
+        }),
+        new Promise<never>((_,reject)=>{timer=window.setTimeout(()=>reject(new Error("timeout")),20000)})
+      ]);
       mediaStreamRef.current = stream;
       // Сразу мьютим — поток получен, но пока пользователь не нажал — не шлём
       stream.getAudioTracks().forEach((t) => (t.enabled = false));
@@ -517,6 +551,7 @@ export default function App({ onExit, course,lesson }: AppProps = {}) {
         // уже загружен
       }
 
+      if(generation!==micGeneration.current)return false;
       const workletNode = new AudioWorkletNode(ctx, "pcm-recorder-processor");
       workletNodeRef.current = workletNode;
 
@@ -536,15 +571,16 @@ export default function App({ onExit, course,lesson }: AppProps = {}) {
 
       return true;
     } catch (err) {
-      console.error("Ошибка захвата микрофона:", err);
+      if(generation!==micGeneration.current)return false;
+      releaseMicrophone();
       // Без этой цели провал «зарегистрировался → так и не заговорил»
       // не отличить от «передумал»: браузер мог просто не дать микрофон.
       ymReachGoal("mic_permission_denied", {
         reason: (err as { name?: string } | null)?.name || "unknown",
       });
       return false;
-    }
-  }, []);
+    } finally {clearTimeout(timer)}
+  }, [releaseMicrophone]);
 
   // До явного старта можно прочитать задачу и выбрать режим,
   // не открывая сессию и микрофон.
@@ -727,7 +763,7 @@ export default function App({ onExit, course,lesson }: AppProps = {}) {
                   ? msg.correction_original
                   : null,
               );
-              if (msg.role === "user" && settingsRef.current.mode==="voice" && !firstVoice.current) {
+              if (msg.role === "user" && String(msg.text||"").trim() && settingsRef.current.mode==="voice" && !firstVoice.current) {
                 firstVoice.current=true;
                 ymReachGoal("first_voice_answer", {exercise:lesson?.id,level:settingsRef.current.level});
               }
@@ -900,22 +936,6 @@ export default function App({ onExit, course,lesson }: AppProps = {}) {
     }
   }, []);
 
-  // ── Полный релиз микрофона и аудио — только при End Session ──────────────
-  const releaseMicrophone = useCallback(() => {
-    if (sourceNodeRef.current) {
-      sourceNodeRef.current.disconnect();
-      sourceNodeRef.current = null;
-    }
-    if (workletNodeRef.current) {
-      workletNodeRef.current.disconnect();
-      workletNodeRef.current = null;
-    }
-    if (mediaStreamRef.current) {
-      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
-      mediaStreamRef.current = null;
-    }
-  }, []);
-
   // ── SessionSummary trigger ────────────────────────────────────────────────
   // Зовётся при ЛЮБОМ завершении сессии: явный End session, авто-reconnect
   // из background, переоткрытие при sendChatMessage и т.д. Если сессия была
@@ -1083,7 +1103,10 @@ export default function App({ onExit, course,lesson }: AppProps = {}) {
 
   // Cleanup при размонтировании: полностью освобождаем микрофон и WS
   useEffect(() => {
-    return () => {
+    const warn=(e:BeforeUnloadEvent)=>{
+      if(isRecordingRef.current){e.preventDefault();e.returnValue=true}
+    };
+    const release=()=>{
       releaseMicrophone();
       if (wsRef.current) {
         wsClosingRef.current = true;
@@ -1094,6 +1117,9 @@ export default function App({ onExit, course,lesson }: AppProps = {}) {
         }
       }
     };
+    window.addEventListener("pagehide",release);
+    window.addEventListener("beforeunload",warn);
+    return ()=>{window.removeEventListener("pagehide",release);window.removeEventListener("beforeunload",warn);release()};
   }, [releaseMicrophone]);
 
   // ── Обработчики кнопки (pointer events — работают и на mobile, и на desktop) ──────────
@@ -1232,6 +1258,9 @@ export default function App({ onExit, course,lesson }: AppProps = {}) {
 
   // Режим текстового чата
   const isChatMode = settings.mode === "chat";
+  const prompt = lesson && (lesson.id === "speaking" ? evening[lesson.step]
+    : lesson.id === "podcasts" ? episodes[lesson.step]?.prompt
+    : scenes[lesson.id]?.tasks[lesson.step]);
 
   useLucide(`${appState}-${settingsOpen}-${progressOpen}-${wordsOpen}-${subscribeOpen}-${isChatMode}-${conversationStarted}`);
   const scenario = course?.conversation;
@@ -1320,9 +1349,14 @@ export default function App({ onExit, course,lesson }: AppProps = {}) {
             <div className="tutor-log__empty-icon" aria-hidden>
               💬
             </div>
-            <p className="tutor-log__empty-title">Поболтаем по-английски?</p>
+            <p className="tutor-log__empty-title">
+              {prompt ? <span lang="en">{prompt.question}</span> : "Поболтаем по-английски?"}
+            </p>
+            {prompt && <p className="tutor-log__empty-hint">{prompt.task}</p>}
             <p className="tutor-log__empty-hint">
-              {!conversationStarted
+              {prompt && !conversationStarted
+                ? "Начни разговор и ответь своими словами."
+                : !conversationStarted
                 ? "Выбери собеседника и режим в настройках, затем нажми «Начать разговор»."
                 : isChatMode
                 ? "Напиши сообщение внизу и нажми «Отправить»."

@@ -172,7 +172,7 @@ export function SubscriptionOffer({ enabled = true }: { enabled?: boolean }) {
         annual ? { recurring_consent: true, renew_amount_rub: 2999, offer_impression_id: offer.impression_id } :
         { recurring_consent: true, renew_amount_rub: offer.renew_amount_rub });
       if (dismissed.current) return;
-      if (result.ok && result.confirmation_url) { window.location.assign(result.confirmation_url); return; }
+      if (result.ok && result.confirmation_url) { window.dispatchEvent(new Event("et:checkout")); window.location.assign(result.confirmation_url); return; }
       if (result.error === "email_required") { setAskEmail(true); return; }
       const messages: Record<string,string> = {
         offer_unavailable: "Предложение недоступно. Проверьте подписку в профиле.",

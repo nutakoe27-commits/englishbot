@@ -12,7 +12,15 @@ export function Listen({
   );
   const current = useRef<SpeechSynthesisUtterance>();
   const timer = useRef<number>();
+  const waiting = useRef<() => void>();
   function stop() {
+    if (waiting.current) {
+      window.speechSynthesis?.removeEventListener?.(
+        "voiceschanged",
+        waiting.current,
+      );
+      waiting.current = undefined;
+    }
     clearTimeout(timer.current);
     const u = current.current;
     if (u) {
@@ -44,7 +52,16 @@ export function Listen({
     try {
       const synth = window.speechSynthesis;
       const voice = synth?.getVoices().find((v) => /^en(-|_|$)/i.test(v.lang));
-      if (!voice) return fail();
+      if (!voice) {
+        if (!synth || synth.getVoices().length || !synth.addEventListener)
+          return fail();
+        waiting.current = () => {
+          if (synth.getVoices().length) play();
+        };
+        synth.addEventListener("voiceschanged", waiting.current);
+        timer.current = window.setTimeout(fail, 2000);
+        return;
+      }
       const u = new SpeechSynthesisUtterance(text);
       current.current = u;
       u.lang = voice.lang;

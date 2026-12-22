@@ -68,8 +68,10 @@ export function Practice({
   return (
     <div
       className="guide-paper practice"
-      onFocus={demo.start}
-      onClick={demo.start}
+      onInput={demo.start}
+      onClick={(e) => {
+        if ((e.target as Element).closest("button,summary")) demo.start();
+      }}
     >
       <span className="guide-kicker">Твоя реплика · {level}</span>
       <h2 lang="en">{prompt.question}</h2>
@@ -108,7 +110,7 @@ export function Practice({
         </label>
         <button
           className="lp-btn lp-btn--primary lp-btn--md"
-          disabled={!answer.trim()}
+          disabled={!answer.trim() || !!feedback}
         >
           Сравнить с образцом
         </button>

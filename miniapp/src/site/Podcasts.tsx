@@ -16,7 +16,7 @@ type Episode = {
   why: string;
   prompt: Prompt;
 };
-const episodes: Episode[] = [
+export const episodes: Episode[] = [
   {
     level: "A1",
     name: "The red bike",

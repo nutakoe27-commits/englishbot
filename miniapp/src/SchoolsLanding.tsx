@@ -26,7 +26,7 @@ import {
 } from "./auth";
 import { fetchMe } from "./auth";
 import {Header,Footer} from "./site/Layout";
-import { ymReachGoal } from "./metrika";
+import { ymReachGoal,confirmedReturn } from "./metrika";
 import "./Landing.css";
 
 const OFFER_URL = "/oferta-school.html";
@@ -176,7 +176,7 @@ export function SchoolsLanding({ onLogin, authed: authedProp, onOpenApp,connect,
         setOrder(st);
         if (st.order_status === "done") {
           setOrderWait(false);
-          ymReachGoal("school_connected", { seats: st.seats, months: st.months });
+          void confirmedReturn("school_connected",returnPaymentId);
           return;
         }
       }
