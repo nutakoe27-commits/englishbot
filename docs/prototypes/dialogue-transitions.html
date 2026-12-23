@@ -1,0 +1,2423 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="color-scheme" content="light dark" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Переход между репликами · English Tutor</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --canvas: #f2f0e8;
+        --paper: #fffcf2;
+        --cream: #faf5e8;
+        --white: #fffef9;
+        --ink: #292a21;
+        --mid: #65655a;
+        --fine: #dddcd0;
+        --line: #cacbbd;
+        --forest: #354d35;
+        --leaf: #546d48;
+        --pale: #e2e9d5;
+        --sage: #dce5ce;
+        --sand: #f6e8c6;
+        --honey: #e5b960;
+        --ochre: #896227;
+        --rule: #343b2410;
+        --on: #fffef8;
+        --rim: #fdfbf3;
+        --soft: 0 2px 3px #51453007, 0 7px 18px -9px #51453025;
+        --serif: "Source Serif 4", Georgia, "Times New Roman", serif;
+        --ease: cubic-bezier(0.18, 0.72, 0.21, 1);
+        --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+      }
+      :root[data-theme="dark"] {
+        color-scheme: dark;
+        --canvas: #1c1c18;
+        --paper: #25241f;
+        --cream: #2e2c24;
+        --white: #333229;
+        --ink: #f5f1e6;
+        --mid: #c3beaf;
+        --fine: #464639;
+        --line: #5b5c4e;
+        --forest: #dae9cc;
+        --leaf: #afc99b;
+        --pale: #343f2e;
+        --sage: #35422d;
+        --sand: #4f4025;
+        --honey: #dfac50;
+        --ochre: #ebc789;
+        --rule: #faf5e80a;
+        --on: #192317;
+        --rim: #49483d;
+        --soft: 0 4px 10px #0002;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: var(--ink);
+        background: var(--canvas);
+        font: 15px/1.45 var(--sans);
+        -webkit-font-smoothing: antialiased;
+      }
+      button,
+      input,
+      textarea {
+        color: inherit;
+        font: inherit;
+      }
+      button {
+        appearance: none;
+        padding: 0;
+        border: 0;
+        background: none;
+        cursor: pointer;
+        touch-action: manipulation;
+        -webkit-tap-highlight-color: transparent;
+      }
+      button:disabled {
+        cursor: default;
+      }
+      button:not(:disabled):active {
+        transform: scale(0.979);
+      }
+      :focus-visible {
+        outline: 3px solid var(--leaf);
+        outline-offset: 3px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      svg {
+        display: block;
+        flex: none;
+      }
+      .icon {
+        width: 20px;
+        height: 20px;
+        stroke: currentColor;
+        stroke-width: 1.75;
+        fill: none;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      .flex,
+      .brand,
+      .switch,
+      .option,
+      .pill,
+      .action,
+      .primary,
+      .header-tools,
+      .who,
+      .sender,
+      .heading,
+      .stage-title,
+      .model-tools,
+      .finish-links,
+      .response {
+        display: flex;
+        align-items: center;
+      }
+      .flex {
+        justify-content: space-between;
+      }
+      h1,
+      h2,
+      h3,
+      p,
+      figure,
+      blockquote {
+        margin: 0;
+      }
+      h1,
+      h2,
+      h3 {
+        font-family: var(--serif);
+        font-weight: 700;
+        letter-spacing: -0.032em;
+        line-height: 1.08;
+      }
+      .sr {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
+        overflow: hidden;
+        white-space: nowrap;
+      }
+      .top {
+        width: min(1160px, 90%);
+        margin: auto;
+        border-bottom: 1px solid var(--fine);
+        min-height: 82px;
+        gap: 18px;
+      }
+      .brand {
+        white-space: nowrap;
+        gap: 11px;
+        font: 700 22px/1 var(--serif);
+        letter-spacing: -0.035em;
+      }
+      .monogram {
+        display: grid;
+        place-items: center;
+        width: 37px;
+        height: 37px;
+        border-radius: 10px;
+        background: #536b48;
+        color: #fffdf3;
+        font: italic 700 21px var(--serif);
+        letter-spacing: -1.5px;
+      }
+      .brand small {
+        padding-left: 20px;
+        margin-left: 10px;
+        border-left: 1px solid var(--line);
+        color: var(--mid);
+        font: 500 13px/1.5 var(--sans);
+        letter-spacing: 0;
+      }
+      .header-tools {
+        gap: 20px;
+      }
+      .action,
+      .switch {
+        min-height: 42px;
+        gap: 8px;
+        font-size: 14px;
+        font-weight: 550;
+        justify-content: center;
+      }
+      .action .icon,
+      .switch .icon {
+        width: 18px;
+        height: 18px;
+      }
+      .switch {
+        color: var(--mid);
+        font-size: 13px;
+      }
+      .switch:hover,
+      .action:hover,
+      .dim-btn:hover {
+        color: var(--leaf);
+      }
+      .switch-track {
+        display: flex;
+        align-items: center;
+        width: 34px;
+        height: 20px;
+        border-radius: 20px;
+        background: var(--line);
+        padding: 3px;
+      }
+      .switch-track:after {
+        content: "";
+        background: var(--paper);
+        border-radius: 50%;
+        width: 14px;
+        height: 14px;
+        box-shadow: 0 1px 2px #0002;
+        transition: transform 0.2s var(--ease);
+      }
+      [aria-checked="true"] .switch-track {
+        background: var(--leaf);
+      }
+      [aria-checked="true"] .switch-track:after {
+        transform: translateX(14px);
+      }
+      #theme {
+        border: 1px solid var(--line);
+        border-radius: 50%;
+        min-height: 38px;
+        width: 38px;
+      }
+      #theme:hover {
+        background: var(--paper);
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(350px, 426px) 418px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 48px;
+        width: min(1000px, 89vw);
+        min-height: calc(100svh - 84px);
+        margin: auto;
+        padding: 36px 0 46px;
+      }
+      .intro {
+        max-width: 423px;
+      }
+      .kicker {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.14em;
+        font-weight: 720;
+        color: var(--leaf);
+        line-height: 1.4;
+      }
+      .eyebrow {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin-bottom: 16px;
+      }
+      .eyebrow:before {
+        content: "";
+        width: 26px;
+        height: 2px;
+        background: currentColor;
+      }
+      h1 {
+        font-size: clamp(42px, 4.6vw, 52px);
+        line-height: 1;
+        letter-spacing: -0.045em;
+      }
+      h1 span {
+        position: relative;
+        color: var(--forest);
+        font-style: italic;
+      }
+      .underline {
+        position: absolute;
+        bottom: -0.13em;
+        left: 1%;
+        width: 102%;
+        height: 0.2em;
+        fill: var(--honey);
+        transform: rotate(-1deg);
+      }
+      .lead {
+        margin: 24px 0 25px;
+        max-width: 404px;
+        color: var(--mid);
+        font-size: 16px;
+        line-height: 1.55;
+      }
+      .picker {
+        display: grid;
+        gap: 10px;
+      }
+      .option {
+        width: 100%;
+        gap: 16px;
+        padding: 17px 18px;
+        text-align: left;
+        border: 1px solid var(--line);
+        border-radius: 19px;
+        background: color-mix(in srgb, var(--paper) 46%, transparent);
+        transition:
+          background 0.18s,
+          border-color 0.18s;
+      }
+      .option:hover {
+        border-color: var(--leaf);
+        background: var(--paper);
+      }
+      .option[aria-pressed="true"] {
+        border-color: var(--leaf);
+        box-shadow: inset 0 0 0 0.7px var(--leaf);
+        background: var(--pale);
+      }
+      .option .symbol {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        flex: none;
+        border-radius: 14px;
+        color: var(--forest);
+        border: 1px solid var(--fine);
+        background: var(--paper);
+      }
+      .symbol .icon {
+        width: 23px;
+        height: 23px;
+      }
+      .option[aria-pressed="true"] .symbol {
+        background: var(--leaf);
+        color: var(--on);
+        border-color: transparent;
+      }
+      .opt-copy {
+        flex: 1;
+      }
+      .opt-copy b {
+        font-size: 16px;
+        font-weight: 650;
+        letter-spacing: -0.02em;
+      }
+      .opt-copy small {
+        display: block;
+        margin-top: 4px;
+        font-size: 13px;
+        line-height: 1.4;
+        color: var(--mid);
+      }
+      .select-dot {
+        flex: none;
+        display: grid;
+        place-items: center;
+        width: 18px;
+        height: 18px;
+        border: 1px solid var(--line);
+        border-radius: 50%;
+        background: var(--white);
+      }
+      [aria-pressed="true"] .select-dot {
+        background: var(--leaf);
+        border-color: var(--leaf);
+      }
+      [aria-pressed="true"] .select-dot:after {
+        content: "";
+        width: 6px;
+        height: 6px;
+        border: 2px solid var(--on);
+        border-radius: 50%;
+        background: var(--on);
+      }
+      .model-tools {
+        gap: 16px;
+        margin-top: 18px;
+        flex-wrap: wrap;
+      }
+      #replay {
+        background: var(--forest);
+        color: var(--on);
+        border-radius: 30px;
+        padding: 0 19px;
+        min-height: 46px;
+      }
+      #replay:hover,
+      .primary:hover,
+      .send:hover {
+        filter: brightness(1.09);
+      }
+      #original {
+        padding: 0 6px;
+        color: var(--mid);
+      }
+      #original[aria-pressed="true"] {
+        color: var(--forest);
+        text-decoration: underline;
+        text-underline-offset: 5px;
+      }
+      .note {
+        color: var(--mid);
+        font-size: 12.5px;
+        line-height: 1.55;
+        max-width: 395px;
+        margin-top: 18px;
+      }
+      .handset {
+        width: 100%;
+        height: clamp(653px, calc(100svh - 171px), 748px);
+        position: relative;
+        isolation: isolate;
+      }
+      .handset:before {
+        content: "";
+        position: absolute;
+        inset: 5% -5% 2%;
+        z-index: -1;
+        background: radial-gradient(
+          ellipse,
+          color-mix(in srgb, var(--leaf) 13%, transparent),
+          transparent 69%
+        );
+        pointer-events: none;
+      }
+      .screen {
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        position: relative;
+        background-color: var(--paper);
+        background-image:
+          linear-gradient(90deg, var(--rule) 1px, transparent 1px),
+          linear-gradient(var(--rule) 1px, transparent 1px);
+        background-size: 24px 24px;
+        border-radius: 38px;
+        border: 6px solid var(--rim);
+        box-shadow:
+          0 0 0 1px #76694530,
+          0 3px 4px #40320d0c,
+          0 28px 48px -22px #40382652,
+          0 7px 18px -9px #40382621;
+      }
+      .phone-top {
+        padding: 19px 19px 14px;
+        position: relative;
+        z-index: 2;
+      }
+      .heading {
+        gap: 9px;
+        font-size: 15px;
+        font-weight: 680;
+      }
+      .heading .icon {
+        width: 21px;
+        height: 21px;
+        color: var(--leaf);
+      }
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 2px;
+      }
+      .icon-btn {
+        display: grid;
+        place-items: center;
+        height: 38px;
+        width: 38px;
+        border-radius: 50%;
+        color: var(--mid);
+      }
+      .icon-btn:hover {
+        background: var(--pale);
+        color: var(--forest);
+      }
+      .header-actions {
+        margin-right: -7px;
+      }
+      .header-actions .icon {
+        width: 19px;
+        height: 19px;
+      }
+      #start {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        width: auto;
+        border-radius: 18px;
+        padding-inline: 9px;
+        font-size: 12.5px;
+      }
+      #start .icon {
+        width: 15px;
+        height: 15px;
+      }
+      .rail {
+        display: flex;
+        gap: 6px;
+        margin: 10px 0 8px;
+      }
+      .rail i {
+        position: relative;
+        flex: 1;
+        height: 5px;
+        background: var(--fine);
+        border-radius: 10px;
+        overflow: hidden;
+      }
+      .rail i:after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        background: var(--leaf);
+        border-radius: 10px;
+        transform-origin: left;
+        transform: scaleX(0);
+        transition: transform 0.38s var(--ease);
+      }
+      .rail i.done:after {
+        transform: scaleX(1);
+      }
+      .rail i.live {
+        background: var(--honey);
+      }
+      .count {
+        font-size: 13px;
+        color: var(--mid);
+      }
+      .count strong {
+        font-weight: 650;
+        color: var(--forest);
+      }
+      #viewport {
+        flex: 1;
+        padding: 0 18px 4px;
+        overflow: auto;
+        min-height: 0;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+        scrollbar-color: var(--line) transparent;
+        overflow-anchor: none;
+      }
+      #viewport::-webkit-scrollbar {
+        width: 4px;
+      }
+      #viewport::-webkit-scrollbar-thumb {
+        background: var(--line);
+        border-radius: 5px;
+      }
+      .feedback,
+      .question,
+      .old-card,
+      .review,
+      .result {
+        border-radius: 21px;
+        position: relative;
+        overflow-wrap: anywhere;
+      }
+      .feedback {
+        padding: 15px 17px;
+        background: var(--sage);
+        border: 1px solid color-mix(in srgb, var(--leaf) 12%, transparent);
+      }
+      .who {
+        gap: 7px;
+        letter-spacing: 0.085em;
+        color: var(--forest);
+        text-transform: uppercase;
+        font-size: 11px;
+        font-weight: 720;
+      }
+      .who .icon {
+        width: 16px;
+        height: 16px;
+        stroke-width: 2;
+      }
+      .explain {
+        color: var(--ink);
+        font-size: 14px;
+        line-height: 1.45;
+        margin-top: 6px;
+      }
+      .yours {
+        font-size: 16px;
+        margin: 7px 0 0;
+        line-height: 1.35;
+      }
+      .better {
+        display: flex;
+        align-items: flex-start;
+        gap: 7px;
+        font-weight: 670;
+        font-size: 17px;
+        line-height: 1.3;
+        margin-top: 8px;
+        color: var(--forest);
+      }
+      .better .icon {
+        width: 17px;
+        height: 17px;
+        margin-top: 3px;
+      }
+      .divider {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        justify-content: center;
+        height: 43px;
+        color: var(--leaf);
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .divider:before,
+      .divider:after {
+        content: "";
+        height: 1px;
+        background: var(--line);
+        flex: 1;
+      }
+      .divider .icon {
+        width: 14px;
+        height: 14px;
+        margin-right: -5px;
+      }
+      .question {
+        padding: 18px 17px 16px;
+        border: 1px solid var(--fine);
+        box-shadow: var(--soft);
+        background: var(--white);
+        isolation: isolate;
+      }
+      .question h2 {
+        text-wrap: balance;
+        font-size: 28px;
+        line-height: 1.08;
+        max-width: min(78%, calc(100% - 75px));
+        margin: 10px 0 9px;
+        letter-spacing: -0.032em;
+      }
+      .situation {
+        color: var(--mid);
+        font-size: 14px;
+        line-height: 1.35;
+      }
+      .cup {
+        position: absolute;
+        right: 8px;
+        top: 16px;
+        width: 87px;
+        z-index: -1;
+        transform: rotate(6deg);
+        height: 87px;
+      }
+      .cue-tools {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-top: 15px;
+      }
+      .pill {
+        gap: 6px;
+        border-radius: 19px;
+        border: 1px solid var(--line);
+        padding: 7px 11px;
+        font-size: 13px;
+        min-height: 36px;
+        font-weight: 550;
+        color: var(--leaf);
+      }
+      .pill:hover,
+      .pill[aria-pressed="true"] {
+        background: var(--pale);
+        border-color: transparent;
+      }
+      .pill .icon {
+        width: 16px;
+        height: 16px;
+      }
+      .translation {
+        font-size: 14px;
+        color: var(--forest);
+        margin-top: 7px;
+      }
+      .composer {
+        flex: none;
+        padding: 12px 18px 17px;
+      }
+      .input-box {
+        border-radius: 22px;
+        background: var(--white);
+        border: 1px solid var(--line);
+        padding: 8px 9px 8px 15px;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        box-shadow: var(--soft);
+      }
+      .input-box:focus-within {
+        border-color: var(--leaf);
+        box-shadow: 0 0 0 2px var(--pale);
+      }
+      .input-box textarea {
+        font: 400 17px/1.3 var(--sans);
+        border: 0;
+        outline: none;
+        flex: 1;
+        min-width: 0;
+        resize: none;
+        background: none;
+        padding: 0;
+        overflow: auto;
+        max-height: 65px;
+        border-radius: 0;
+      }
+      .send {
+        border-radius: 50%;
+        width: 44px;
+        height: 44px;
+        display: grid;
+        place-items: center;
+        color: var(--on);
+        background: var(--leaf);
+        flex: none;
+      }
+      .send .icon {
+        width: 23px;
+        height: 23px;
+        stroke-width: 2;
+      }
+      .send:disabled {
+        opacity: 0.45;
+      }
+      .composer-label {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 0 2px 6px;
+        min-height: 29px;
+        color: var(--mid);
+        font-size: 13px;
+      }
+      .composer-label label {
+        font-weight: 620;
+        color: var(--leaf);
+      }
+      .composer-label button {
+        color: var(--leaf);
+        font-weight: 600;
+        min-height: 34px;
+        font-size: 13px;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+      .composer-label .icon {
+        width: 15px;
+        height: 15px;
+      }
+      .primary {
+        background: var(--leaf);
+        font-size: 16px;
+        color: var(--on);
+        justify-content: center;
+        gap: 10px;
+        border-radius: 28px;
+        width: 100%;
+        min-height: 52px;
+        font-weight: 600;
+      }
+      .wide {
+        width: 100%;
+        justify-content: center;
+      }
+      .small-text {
+        display: block;
+        text-align: center;
+        color: var(--mid);
+        font-size: 12px;
+        margin: 10px 0 0;
+      }
+      .sending > span[lang] {
+        min-width: 0;
+        display: -webkit-box;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+        overflow: hidden;
+      }
+      .sending {
+        overflow-wrap: anywhere;
+        min-width: 0;
+        max-height: 84px;
+        overflow: auto;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 14px;
+        justify-content: center;
+        color: var(--mid);
+        min-height: 65px;
+      }
+      .dots {
+        flex: none;
+        display: inline-flex;
+        gap: 4px;
+      }
+      .dots i {
+        height: 5px;
+        width: 5px;
+        background: var(--leaf);
+        border-radius: 50%;
+        animation: pulse 1s ease infinite;
+      }
+      .dots i:nth-child(2) {
+        animation-delay: 0.12s;
+      }
+      .dots i:nth-child(3) {
+        animation-delay: 0.24s;
+      }
+      .review {
+        background: var(--cream);
+        border: 1px solid var(--fine);
+        margin-bottom: 12px;
+        padding: 16px 17px;
+      }
+      .review h3 {
+        font-size: 25px;
+        margin: 10px 0;
+        max-width: min(78%, calc(100% - 64px));
+        text-wrap: balance;
+      }
+      .review .situation {
+        max-width: 84%;
+      }
+      .review .cup {
+        z-index: 0;
+        top: 9px;
+        width: 72px;
+        height: 72px;
+      }
+      .review h3,
+      .review p {
+        position: relative;
+      }
+      #viewport:has(.manual-review),
+      #viewport:has(.single) {
+        display: flex;
+        flex-direction: column;
+      }
+      .manual-review,
+      .single {
+        margin-block: auto;
+        flex: none;
+      }
+      #viewport:has(.manual-review) {
+        padding-block: 12px;
+      }
+      .manual-review .review {
+        margin-bottom: 19px;
+      }
+      .manual-review .feedback .yours {
+        font-family: var(--serif);
+        font-size: 23px;
+      }
+      .manual-review .feedback .explain {
+        line-height: 1.55;
+      }
+      .manual-review .feedback .better {
+        border-top: 1px solid color-mix(in srgb, var(--forest) 16%, transparent);
+        padding-top: 13px;
+      }
+      .manual-review .feedback .better .icon {
+        margin-top: 5px;
+      }
+      .review + .feedback {
+        padding: 19px 17px;
+      }
+      .review + .feedback .yours {
+        font-size: 20px;
+      }
+      .review + .feedback .explain {
+        margin: 11px 0;
+      }
+      .review + .feedback .better {
+        font-size: 20px;
+      }
+      .preview {
+        text-align: center;
+        font-size: 14px;
+        margin-bottom: 13px;
+        color: var(--mid);
+      }
+      .single {
+        padding-block: 10px;
+      }
+      .single .question {
+        padding: 24px 20px;
+      }
+      .single .question h2 {
+        font-size: 30px;
+        max-width: min(72%, calc(100% - 82px));
+        margin: 20px 0 15px;
+      }
+      .single .situation {
+        font-size: 16px;
+      }
+      .single .cup {
+        width: 92px;
+        height: 92px;
+      }
+      @media (max-width: 420px) {
+        .single .question h2 {
+          font-size: 26px;
+        }
+        .single .cup {
+          width: 74px;
+          height: 74px;
+        }
+        .single .question {
+          padding-inline: 14px;
+        }
+        .single .question h2 {
+          max-width: calc(100% - 67px);
+        }
+      }
+      .last-note {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        margin: 17px 0 0;
+        width: 100%;
+        border-radius: 16px;
+        padding: 13px;
+        text-align: left;
+        background: var(--sage);
+        font-size: 14px;
+        color: var(--forest);
+      }
+      .last-note .icon {
+        width: 17px;
+        height: 17px;
+      }
+      .last-note .icon:last-child {
+        margin-left: auto;
+      }
+      .chat-list {
+        padding: 0 0 4px;
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+      }
+      .chat-list article {
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        align-items: flex-start;
+      }
+      .chat-line {
+        align-self: flex-end;
+        background: var(--leaf);
+        color: var(--on);
+        max-width: 85%;
+        border-radius: 19px 19px 5px 19px;
+        padding: 10px 14px;
+        font-size: 16px;
+        overflow-wrap: anywhere;
+      }
+      .bubble {
+        border-radius: 5px 19px 19px 19px;
+        box-shadow: var(--soft);
+        padding: 11px 14px;
+        max-width: 89%;
+        background: var(--white);
+        border: 1px solid var(--fine);
+        font: 700 21px/1.2 var(--serif);
+        letter-spacing: -0.02em;
+      }
+      .sender {
+        color: var(--mid);
+        font-size: 12px;
+        gap: 7px;
+        font-weight: 600;
+      }
+      .sender .icon {
+        width: 17px;
+        height: 17px;
+      }
+      .chat-list .feedback {
+        border-radius: 5px 18px 18px 18px;
+        max-width: 95%;
+        padding: 12px 14px;
+        margin-top: 3px;
+      }
+      .chat-list .question {
+        width: 96%;
+        border-top-left-radius: 5px;
+        padding: 14px;
+      }
+      .chat-list h2 {
+        max-width: none;
+        text-wrap: balance;
+        font-size: 24px;
+        margin: 0 0 7px;
+      }
+      .chat-list .cue-tools {
+        margin-top: 9px;
+      }
+      .chat-list .cue-tools .pill {
+        min-height: 33px;
+        padding: 6px 10px;
+      }
+      .chat-list .live-prompt {
+        margin-top: 3px;
+      }
+      .chat-list .divider {
+        height: 24px;
+        width: 100%;
+        font-size: 11px;
+      }
+      #viewport.chat-view {
+        mask-image: linear-gradient(to bottom, transparent 0, #000 14px);
+        padding-top: 14px;
+      }
+      .old-card {
+        margin-top: 12px;
+        background: var(--cream);
+        box-shadow: var(--soft);
+        padding: 16px;
+        border: 1px solid var(--fine);
+      }
+      .old-card h2 {
+        font-size: 25px;
+        margin: 14px 0;
+      }
+      .old-card p {
+        font-size: 15px;
+      }
+      .old-card .cue-tools {
+        margin-top: 10px;
+      }
+      .current-copy {
+        margin-top: 12px;
+        font-size: 14px;
+        color: var(--leaf);
+      }
+      .result {
+        background: var(--white);
+        padding: 18px;
+        box-shadow: var(--soft);
+        border: 1px solid var(--fine);
+        margin-top: 12px;
+      }
+      .result h2 {
+        font-size: 27px;
+        margin: 7px 0 12px;
+      }
+      .result p {
+        color: var(--mid);
+        font-size: 14px;
+      }
+      .result p[lang="en"] {
+        color: var(--forest);
+        font-weight: 650;
+        margin: 8px 0 2px;
+        font-size: 17px;
+      }
+      #sheet {
+        background: var(--paper);
+        color: var(--ink);
+        width: min(392px, calc(100vw - 28px));
+        border: 1px solid var(--line);
+        max-height: 82dvh;
+        overflow: auto;
+        border-radius: 23px;
+        box-shadow: 0 24px 65px #16160836;
+        padding: 0;
+      }
+      #sheet::backdrop {
+        background: #1f241e63;
+        backdrop-filter: blur(3px);
+      }
+      #sheet header {
+        position: sticky;
+        top: 0;
+        background: var(--paper);
+        z-index: 2;
+        padding: 13px 17px;
+        border-bottom: 1px solid var(--fine);
+      }
+      #sheet h2 {
+        font-size: 24px;
+      }
+      #sheet article {
+        margin: 17px;
+        border-bottom: 1px solid var(--fine);
+        padding-bottom: 17px;
+        overflow-wrap: anywhere;
+      }
+      #sheet article:last-child {
+        border: none;
+        padding-bottom: 0;
+      }
+      #sheet h3 {
+        font-size: 21px;
+        margin: 5px 0 10px;
+      }
+      #sheet .yours {
+        font-size: 15px;
+      }
+      #sheet .better {
+        font-size: 16px;
+      }
+      #notice {
+        position: absolute;
+        left: 14px;
+        right: 14px;
+        bottom: 97px;
+        padding: 13px;
+        border-radius: 15px;
+        background: var(--forest);
+        color: var(--on);
+        z-index: 4;
+        text-align: center;
+        font-size: 14px;
+        box-shadow: var(--soft);
+      }
+      @keyframes pulse {
+        0%,
+        70%,
+        100% {
+          transform: translateY(0);
+          opacity: 0.45;
+        }
+        35% {
+          transform: translateY(-4px);
+          opacity: 1;
+        }
+      }
+      @keyframes appear {
+        from {
+          opacity: 0;
+          transform: translateY(13px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      @keyframes page {
+        from {
+          opacity: 0;
+          transform: translateX(48px) rotate(1deg);
+        }
+        to {
+          opacity: 1;
+          transform: translateX(0);
+        }
+      }
+      @keyframes pop {
+        from {
+          opacity: 0;
+          transform: translateY(12px) scale(0.965);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+      @keyframes highlight {
+        0%,
+        30% {
+          border-color: var(--leaf);
+          box-shadow: 0 0 0 3px var(--sage);
+        }
+        100% {
+          border-color: var(--fine);
+          box-shadow: var(--soft);
+        }
+      }
+      @keyframes slip {
+        to {
+          opacity: 0;
+          transform: translateY(-12px) scale(0.985);
+        }
+      }
+      @keyframes flip {
+        to {
+          opacity: 0;
+          transform: translateX(-35px);
+        }
+      }
+      .rise {
+        animation: appear 0.38s var(--ease) both;
+      }
+      .next-card {
+        animation:
+          appear 0.43s var(--ease) both,
+          highlight 1.7s ease-out both;
+      }
+      .push {
+        animation: page 0.39s var(--ease) both;
+      }
+      .pop {
+        animation: pop 0.35s var(--ease) both;
+        transform-origin: bottom left;
+      }
+      .leaving {
+        animation: slip 0.24s ease-in both;
+      }
+      .flip {
+        animation: flip 0.2s ease-in both;
+      }
+      html[data-motion="off"] *,
+      html[data-motion="off"] *:after {
+        animation: none !important;
+        transition: none !important;
+        scroll-behavior: auto !important;
+      }
+      @media (max-height: 820px) and (min-width: 821px) {
+        .top {
+          min-height: 65px;
+        }
+        main {
+          min-height: calc(100svh - 67px);
+          padding: 20px 0 23px;
+        }
+        .handset {
+          height: max(626px, calc(100svh - 110px));
+        }
+        .phone-top {
+          padding: 13px 18px 7px;
+        }
+        .composer {
+          padding: 8px 18px 14px;
+        }
+        .question {
+          padding-block: 14px;
+        }
+        .question h2 {
+          font-size: 26px;
+        }
+        .cue-tools {
+          margin-top: 10px;
+        }
+        .feedback {
+          padding-block: 13px;
+        }
+        .divider {
+          height: 35px;
+        }
+        .lead {
+          margin: 19px 0 20px;
+        }
+        .eyebrow {
+          margin-bottom: 11px;
+        }
+        h1 {
+          font-size: 49px;
+        }
+        .option {
+          padding: 13px 16px;
+        }
+        .model-tools {
+          margin-top: 12px;
+        }
+        .note {
+          margin-top: 13px;
+        }
+      }
+      @media (max-width: 1010px) and (min-width: 821px) {
+        main {
+          width: 93%;
+          grid-template-columns: 1fr 388px;
+          gap: 30px;
+        }
+        .top {
+          width: 93%;
+        }
+        .option {
+          padding: 13px 12px;
+          gap: 11px;
+        }
+        .opt-copy small {
+          font-size: 12.5px;
+        }
+        #replay {
+          padding: 0 13px;
+        }
+        .model-tools {
+          gap: 7px;
+        }
+      }
+      @media (max-width: 820px) {
+        body {
+          background: var(--paper);
+        }
+        .top {
+          min-height: 52px;
+          width: 100%;
+          padding: 5px max(15px, env(safe-area-inset-left)) 5px max(15px, env(safe-area-inset-right));
+          gap: 10px;
+        }
+        .brand {
+          font-size: 18px;
+          gap: 8px;
+        }
+        .monogram {
+          width: 30px;
+          height: 30px;
+          font-size: 18px;
+          border-radius: 8px;
+        }
+        .brand small {
+          display: none;
+        }
+        .header-tools {
+          gap: 9px;
+        }
+        .switch {
+          font-size: 12px;
+          gap: 6px;
+        }
+        .switch-track {
+          width: 30px;
+          height: 18px;
+        }
+        .switch-track:after {
+          width: 12px;
+          height: 12px;
+        }
+        [aria-checked="true"] .switch-track:after {
+          transform: translateX(12px);
+        }
+        main {
+          width: 100%;
+          display: flex;
+          flex-direction: column;
+          padding: 0;
+          gap: 0;
+          min-height: 0;
+          max-width: 515px;
+        }
+        .intro {
+          width: 100%;
+          max-width: none;
+          display: flex;
+          align-items: center;
+          gap: 5px;
+          padding: 7px 12px;
+          border-bottom: 1px solid var(--fine);
+          background: var(--canvas);
+        }
+        .eyebrow,
+        .lead,
+        .note,
+        .opt-copy,
+        .select-dot,
+        .symbol,
+        h1,
+        .action .long,
+        .option .symbol {
+          display: none;
+        }
+        .picker {
+          display: contents;
+        }
+        .model-tools {
+          margin: 0;
+          display: contents;
+        }
+        .option,
+        .action,
+        #replay,
+        #original {
+          padding: 0 8px;
+          min-height: 39px;
+          font-size: 13px;
+          font-weight: 600;
+          justify-content: center;
+          gap: 0;
+          border-radius: 12px;
+        }
+        .option,
+        #original {
+          flex: 1;
+          border: 1px solid transparent;
+          background: transparent;
+          color: var(--mid);
+        }
+        #original {
+          order: -1;
+        }
+        .option[aria-pressed="true"],
+        #original[aria-pressed="true"] {
+          background: var(--pale);
+          border: 1px solid var(--leaf);
+          box-shadow: none;
+          text-decoration: none;
+          color: var(--forest);
+        }
+        .short {
+          display: inline;
+        }
+        #replay {
+          width: 39px;
+          order: 4;
+        }
+        .handset {
+          height: max(578px, calc(100dvh - 106px));
+          max-height: 800px;
+        }
+        .handset:before {
+          display: none;
+        }
+        .screen {
+          border-radius: 0;
+          box-shadow: none;
+          border: 0;
+        }
+        .phone-top {
+          padding: 9px 16px 6px;
+        }
+        .rail {
+          margin: 6px 0;
+        }
+        .composer {
+          padding: 8px 15px max(14px, env(safe-area-inset-bottom));
+        }
+        #viewport {
+          padding-inline: 15px;
+        }
+        .divider {
+          height: 38px;
+        }
+        .question h2 {
+          font-size: 26px;
+        }
+        .cup {
+          width: 74px;
+          height: 74px;
+        }
+        .feedback {
+          padding: 13px 15px;
+        }
+        .question {
+          padding: 16px 15px;
+        }
+        .heading {
+          font-size: 15px;
+        }
+        .small-text {
+          margin-top: 7px;
+        }
+      }
+      @media (min-width: 821px) {
+        .short {
+          display: none;
+        }
+      }
+      @media (min-width: 821px) and (max-width: 939px) {
+        h1 {
+          font-size: 41px;
+        }
+      }
+      @media (min-width: 821px) and (max-height: 735px) {
+        .lead {
+          font-size: 15px;
+        }
+        .top {
+          min-height: 58px;
+        }
+        main {
+          min-height: calc(100svh - 58px);
+          padding: 12px 0;
+        }
+        .handset {
+          height: 630px;
+        }
+        .note {
+          margin-top: 8px;
+          font-size: 12px;
+        }
+        .phone-top {
+          padding-top: 8px;
+        }
+        .rail {
+          margin-block: 5px;
+        }
+        .question {
+          padding-block: 12px;
+        }
+        .feedback {
+          padding-block: 12px;
+        }
+        .question h2 {
+          margin: 7px 0;
+        }
+        .composer-label {
+          margin-bottom: 0;
+        }
+      }
+      @media (max-width: 820px) {
+        .brand small {
+          display: inline;
+          padding: 3px 6px;
+          margin-left: 1px;
+          line-height: 1.2;
+          border: 0;
+          border-radius: 6px;
+          background: var(--pale);
+          color: var(--forest);
+          font-size: 11px;
+        }
+        .brand small .long {
+          display: none;
+        }
+        .manual-review .review {
+          margin-bottom: 13px;
+        }
+      }
+      @media (min-width: 356px) and (max-width: 820px) and (min-height: 790px) {
+        .phone-top {
+          padding-block: 16px 14px;
+        }
+        .rail {
+          margin-block: 10px;
+        }
+        .feedback {
+          padding: 16px;
+        }
+        .question {
+          padding: 20px 16px;
+        }
+        .question h2 {
+          font-size: 28px;
+          margin: 13px 0;
+        }
+        .divider {
+          height: 53px;
+        }
+        .cup {
+          width: 81px;
+          height: 81px;
+        }
+        .chat-list .question h2 {
+          margin: 0 0 7px;
+          font-size: 24px;
+          max-width: none;
+        }
+        .composer {
+          padding-bottom: max(21px, env(safe-area-inset-bottom));
+        }
+      }
+      @media (min-width: 516px) and (max-width: 820px) {
+        body {
+          background: var(--canvas);
+        }
+        main {
+          width: 440px;
+          gap: 9px;
+          margin-top: 12px;
+        }
+        .intro {
+          padding: 0 8px 8px;
+        }
+        .screen {
+          border-radius: 32px;
+          border: 5px solid var(--rim);
+          box-shadow: var(--soft);
+        }
+        .handset {
+          height: clamp(600px, calc(100dvh - 144px), 720px);
+        }
+      }
+      @media (max-width: 415px) {
+        .brand small {
+          display: none;
+        }
+      }
+      @media (max-width: 340px) {
+        .phone-top {
+          padding: 3px 13px;
+        }
+        .question h2 {
+          line-height: 1.03;
+        }
+        .composer-label {
+          min-height: 26px;
+        }
+        .composer-label button {
+          min-height: 30px;
+        }
+        #viewport {
+          padding-inline: 12px;
+        }
+        .feedback {
+          padding-block: 10px;
+        }
+        .divider {
+          height: 29px;
+        }
+        .yours {
+          margin-top: 4px;
+        }
+        .better {
+          margin-top: 5px;
+        }
+        .question h2 {
+          margin-block: 7px;
+          font-size: 23px;
+        }
+        .question {
+          padding: 12px;
+        }
+        .cup {
+          width: 58px;
+          height: 58px;
+        }
+        .composer {
+          padding: 4px 11px 10px;
+        }
+        .small-text {
+          display: none;
+        }
+      }
+      @media (max-width: 355px), (max-width: 820px) and (max-height: 755px) {
+        .intro {
+          gap: 2px;
+          padding: 6px 8px;
+        }
+        .option,
+        #original {
+          padding: 0 6px;
+          font-size: 12.5px;
+        }
+        .small-text {
+          font-size: 11.5px;
+        }
+        .feedback {
+          padding: 12px 13px;
+        }
+        .question h2 {
+          font-size: 24px;
+          max-width: min(78%, calc(100% - 60px));
+        }
+        .cup {
+          width: 66px;
+          height: 66px;
+        }
+        .divider {
+          height: 32px;
+        }
+        .explain {
+          font-size: 13px;
+        }
+        .composer-label {
+          margin-bottom: 2px;
+        }
+        .input-box {
+          padding-block: 6px;
+        }
+        .question {
+          padding: 13px;
+        }
+        .cue-tools {
+          margin-top: 10px;
+        }
+        .composer {
+          padding-top: 5px;
+        }
+        .handset {
+          height: max(540px, calc(100dvh - 106px));
+        }
+        .phone-top {
+          padding-block: 5px;
+        }
+        .better {
+          font-size: 16px;
+        }
+      }
+      @media (max-width: 335px) {
+        .top {
+          padding-inline: 8px;
+        }
+        .brand {
+          font-size: 16px;
+        }
+        .switch {
+          font-size: 11.5px;
+        }
+        .option,
+        #original {
+          font-size: 12px;
+          padding: 0 3px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg
+      width="0"
+      height="0"
+      style="position: absolute"
+      aria-hidden="true"
+      xmlns="http://www.w3.org/2000/svg"
+    >
+      <defs>
+        <symbol id="i-reset" viewBox="0 0 24 24">
+          <path d="M3.5 4v6h6M3.7 10A8.6 8.6 0 1 1 5 17" />
+        </symbol>
+        <symbol id="i-history" viewBox="0 0 24 24">
+          <path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14" />
+        </symbol>
+        <symbol id="i-cup" viewBox="0 0 24 24">
+          <path
+            d="M3 9h14v7a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM17 9h1.5a3.5 3.5 0 0 1 0 7H17M6 3v2.5M10 2v3.5M14 3v2.5"
+          />
+        </symbol>
+        <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7" /></symbol>
+        <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 20V4m-7 7 7-7 7 7" /></symbol>
+        <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v16m-7-7 7 7 7-7" /></symbol>
+        <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></symbol>
+        <symbol id="i-check" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9" />
+          <path d="m8 12 3 3 5-6" />
+        </symbol>
+        <symbol id="i-light" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4" />
+          <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1" />
+        </symbol>
+        <symbol id="i-dark" viewBox="0 0 24 24">
+          <path d="M20.7 14.4A9.1 9.1 0 0 1 9.6 3.3 9 9 0 1 0 20.7 14.4Z" />
+        </symbol>
+        <symbol id="i-layers" viewBox="0 0 24 24">
+          <rect x="3" y="11" width="18" height="10" rx="3" />
+          <path d="M5 7h14M8 3h8M9 16h6" />
+        </symbol>
+        <symbol id="i-next" viewBox="0 0 24 24">
+          <rect x="2.5" y="4.5" width="19" height="15" rx="4" />
+          <path d="M7 12h10m-4-4 4 4-4 4" />
+        </symbol>
+        <symbol id="i-chat" viewBox="0 0 24 24">
+          <path d="M16 11a3 3 0 0 1-3 3H7l-4.5 3V6A3 3 0 0 1 5.5 3H13a3 3 0 0 1 3 3z" />
+          <path d="M9 17v.3a2 2 0 0 0 2 2h6l4.5 2.2V11.3a2 2 0 0 0-2-2H19M7 8.5h4" />
+        </symbol>
+        <symbol id="i-voice" viewBox="0 0 24 24">
+          <path d="M3 9h4l5-4v14l-5-4H3zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" />
+        </symbol>
+        <symbol id="i-lang" viewBox="0 0 24 24">
+          <path d="M2 5h12M8 2v3m3 0c0 5-4.5 10-8 12M5 9c1.5 3 3 4.5 6 6m1 6 5-12 5 12m-8-4h6" />
+        </symbol>
+        <symbol id="i-bulb" viewBox="0 0 24 24">
+          <path d="M9 18v-1.5c0-2.3-4-3.6-4-8a7 7 0 0 1 14 0c0 4.4-4 5.7-4 8V18zM10 21.5h4" />
+        </symbol>
+        <symbol id="i-cafe" viewBox="0 0 112 112">
+          <ellipse cx="52" cy="76" rx="42" ry="19" fill="#936832" opacity=".14" />
+          <g stroke="#745238" stroke-width="1.55" stroke-linejoin="round" stroke-linecap="round">
+            <ellipse cx="53" cy="72" rx="41" ry="18" fill="#ddd4b6" />
+            <ellipse cx="53" cy="69" rx="41" ry="18" fill="#f3e8ca" />
+            <ellipse cx="52" cy="68" rx="30" ry="12" fill="#d9cdac" stroke="#b39674" stroke-width="1" />
+            <path d="M76 39Q98 28 98 44C98 55 84 60 76 58l1-6c15 0 21-16 3-8Z" fill="#dfe6cb" />
+            <path d="M21 38C23 53 25 74 48 76C74 78 79 56 81 38Z" fill="#b5c69f" />
+            <path d="M25 45q9 5 22 6c-1 9 3 19 10 22-17 4-29-6-32-28Z" fill="#dce6c8" stroke="none" />
+            <ellipse cx="51" cy="37" rx="30" ry="13" fill="#faf5db" />
+            <ellipse cx="51" cy="38" rx="25.5" ry="9.3" fill="#ad6940" />
+            <path d="M32 39c9-9 32-11 39 0-12-6-23 4-39 0Z" fill="#d7965a" stroke="none" />
+            <path
+              d="M51 44c-3-4-17-6-11-10 4-3 10 0 11 3 4-6 15-5 12 0-2 3-9 4-12 7Z"
+              fill="#fff4da"
+              stroke="none"
+            />
+            <path
+              d="M45 19q-5-3 0-8M55 18q5-5 0-10M65 20q4-3 2-6"
+              fill="none"
+              stroke="#ac8962"
+              stroke-width="1.8"
+            />
+            <g transform="translate(82 90) rotate(-32)">
+              <ellipse rx="8.5" ry="5.2" fill="#b5744b" />
+              <path d="M-7 0Q-4-2 0 0T7 0" fill="none" />
+            </g>
+            <g transform="translate(98 81) rotate(64)">
+              <ellipse rx="7" ry="4.5" fill="#bf855c" />
+              <path d="M-6 0Q-3-1 0 0T6 0" fill="none" />
+            </g>
+          </g>
+        </symbol>
+      </defs>
+    </svg>
+    <header class="top flex">
+      <div class="brand">
+        <span class="monogram" aria-hidden="true">En</span>English Tutor
+        <small><span class="long">Интерактивный макет</span><span class="short">Демо</span></small>
+      </div>
+      <div class="header-tools">
+        <button id="motion" role="switch" class="switch" aria-checked="true">
+          Анимация<span class="switch-track"></span>
+        </button>
+        <button
+          class="icon-btn"
+          id="theme"
+          aria-label="Включить тёмную тему"
+          title="Включить тёмную тему"
+        >
+          <svg class="icon" aria-hidden="true"><use href="#i-dark" /></svg>
+        </button>
+      </div>
+    </header>
+    <main>
+      <section class="intro" aria-label="Сравнение вариантов">
+        <div class="eyebrow kicker">Стартовый диалог</div>
+        <h1>
+          Переход между<br /><span
+            >репликами<svg
+              class="underline"
+              viewBox="0 0 250 14"
+              preserveAspectRatio="none"
+              aria-hidden="true"
+            >
+              <path d="M1 8C33 0 172 -3 245 6Q255 9 245 11C155 6 59 6 8 13Q0 13 1 8Z" /></svg
+          ></span>
+        </h1>
+        <p class="lead">Отправь готовый ответ и сравни, как появляется следующая фраза бариста.</p>
+        <div class="picker" role="group" aria-label="Варианты перехода">
+          <button class="option" data-mode="auto" aria-pressed="true" aria-label="Плавная смена">
+            <span class="symbol"
+              ><svg aria-hidden="true" class="icon"><use href="#i-layers" /></svg
+            ></span>
+            <span class="opt-copy"
+              ><b>Плавная смена</b
+              ><small>Сначала разбор, затем новый вопрос. Оба остаются на экране.</small></span
+            >
+            <span class="select-dot"></span><span class="short">Авто</span>
+          </button>
+          <button class="option" data-mode="manual" aria-pressed="false" aria-label="Кнопка «Дальше»">
+            <span class="symbol"
+              ><svg aria-hidden="true" class="icon"><use href="#i-next" /></svg
+            ></span>
+            <span class="opt-copy"
+              ><b>Кнопка «Дальше»</b
+              ><small>Ученик читает разбор и сам открывает следующую фразу.</small></span
+            >
+            <span class="select-dot"></span><span class="short">Кнопка</span>
+          </button>
+          <button class="option" data-mode="chat" aria-pressed="false" aria-label="Как в чате">
+            <span class="symbol"
+              ><svg aria-hidden="true" class="icon"><use href="#i-chat" /></svg
+            ></span>
+            <span class="opt-copy"
+              ><b>Как в чате</b
+              ><small>Бариста отвечает новым сообщением. Выше видна история разговора.</small></span
+            >
+            <span class="select-dot"></span><span class="short">Чат</span>
+          </button>
+        </div>
+        <div class="model-tools">
+          <button class="action" id="replay" aria-label="Повторить переход" title="Повторить переход">
+            <svg class="icon" aria-hidden="true"><use href="#i-reset" /></svg
+            ><span class="long">Повторить переход</span>
+          </button>
+          <button
+            id="original"
+            data-mode="original"
+            class="action"
+            aria-label="Как сейчас"
+            aria-pressed="false"
+          >
+            <span class="long">Как сейчас</span><span class="short">Сейчас</span>
+          </button>
+        </div>
+        <p class="note">
+          Переключай варианты на одном и том же шаге. Это локальная демонстрация с готовыми примерами,
+          без подключения к ИИ.
+        </p>
+      </section>
+      <section class="handset" aria-label="Тестовый диалог в кофейне">
+        <div class="screen">
+          <header class="phone-top">
+            <div class="flex">
+              <div class="heading">
+                <svg class="icon" aria-hidden="true"><use href="#i-cup" /></svg>Кофейня
+              </div>
+              <div class="header-actions">
+                <button
+                  id="history"
+                  class="icon-btn"
+                  aria-label="Перечитать диалог"
+                  title="Перечитать диалог"
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#i-history" /></svg>
+                </button>
+                <button
+                  id="start"
+                  class="icon-btn"
+                  aria-label="Начать диалог заново"
+                  title="Начать диалог заново"
+                >
+                  <svg class="icon" aria-hidden="true"><use href="#i-reset" /></svg>Сначала
+                </button>
+              </div>
+            </div>
+            <div class="rail" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+            <div class="count flex" id="progress"></div>
+          </header>
+          <div id="viewport" tabindex="0" role="region" aria-label="Реплики и разбор"></div>
+          <div class="composer" id="composer"></div>
+          <div role="status" aria-live="polite" id="notice" hidden></div>
+        </div>
+      </section>
+    </main>
+    <dialog id="sheet" aria-labelledby="sheetTitle">
+      <header class="flex">
+        <h2 id="sheetTitle">История диалога</h2>
+        <button class="icon-btn" aria-label="Закрыть" id="close" autofocus>
+          <svg class="icon" aria-hidden="true"><use href="#i-x" /></svg>
+        </button>
+      </header>
+      <div id="sheet-body"></div>
+    </dialog>
+    <div class="sr" id="live" aria-live="polite" aria-atomic="true"></div>
+    <script>
+      "use strict";
+      // Local examples only. Nothing in this prototype talks to the application.
+      const steps = [
+        {
+          task: "Закажи напиток.",
+          question: "Hi! What can I get for you?",
+          ru: "Привет! Что тебе приготовить?",
+          sample: "I want coffee.",
+          tip: "Тебя поняли. С I’d like просьба звучит мягче и вежливее.",
+          better: "I’d like a coffee, please.",
+        },
+        {
+          task: "Выбери размер.",
+          question: "What size would you like?",
+          ru: "Какой размер ты хочешь?",
+          sample: "Large, please.",
+          tip: "Вполне естественный короткий ответ. Слово one заменяет уже упомянутый напиток.",
+          better: "A large one, please.",
+        },
+        {
+          task: "Скажи, нужно ли молоко.",
+          question: "Would you like milk?",
+          ru: "Хочешь молока?",
+          sample: "Yes, a little.",
+          tip: "A little значит «немного». Если нужно совсем чуть-чуть, можно сказать a splash.",
+          better: "Just a splash of milk, please.",
+        },
+        {
+          task: "Выбери, где выпьешь кофе.",
+          question: "Is that for here or to go?",
+          ru: "Здесь или с собой?",
+          sample: "I wants it to go.",
+          tip: "После I глагол want идёт без окончания -s. Попросить кофе с собой можно так.",
+          better: "I want it to go, please.",
+        },
+        {
+          task: "Заверши заказ.",
+          question: "Anything else?",
+          ru: "Что-нибудь ещё?",
+          sample: "No, thanks.",
+          tip: "Вежливый отказ. Можно также дать понять, что это весь заказ.",
+          better: "That’s all, thank you.",
+        },
+      ];
+      const $ = (q) => document.querySelector(q);
+      const viewport = $("#viewport"),
+        composer = $("#composer"),
+        sheet = $("#sheet");
+      const modes = Array.from(document.querySelectorAll("[data-mode]"));
+      const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+      const cup =
+        '<svg class="cup" aria-hidden="true" viewBox="0 0 112 112"><use href="#i-cafe"/></svg>';
+      const dots = '<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+      const escapeText = (str) =>
+        str.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+      const answers = [steps[0].sample];
+      const motionQuery = matchMedia("(prefers-reduced-motion: reduce)");
+      let mode = "auto",
+        phase = "",
+        motion = !motionQuery.matches,
+        generation = 0;
+      let speech = null,
+        toastTimer,
+        draft = steps[1].sample;
+      const root = document.documentElement;
+      const choose = location.hash.slice(1);
+      if (modes.some((b) => b.dataset.mode === choose)) mode = choose;
+      function preferences() {
+        root.dataset.motion = motion ? "on" : "off";
+        $("#motion").setAttribute("aria-checked", String(motion));
+      }
+      function announce(text) {
+        $("#live").textContent = text;
+      }
+      function toast(text) {
+        const notice = $("#notice");
+        clearTimeout(toastTimer);
+        notice.hidden = false;
+        notice.textContent = text;
+        toastTimer = setTimeout(() => (notice.hidden = true), 2300);
+      }
+      function highlightMode() {
+        for (const b of modes) b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
+        root.dataset.variant = mode;
+      }
+      function stopAudio() {
+        if (speech) {
+          speech.onend = speech.onerror = null;
+          speech = null;
+          window.speechSynthesis?.cancel();
+        }
+        const label = $("#audio span");
+        if (label) label.textContent = "Слушать";
+      }
+      function readQuestion(i) {
+        if (speech) {
+          stopAudio();
+          return;
+        }
+        const synth = window.speechSynthesis;
+        const english = synth?.getVoices().filter((v) => v.localService && /^en[-_]/i.test(v.lang));
+        if (!english?.length) {
+          toast("На устройстве нет локального английского голоса. Доступен перевод.");
+          return;
+        }
+        speech = new SpeechSynthesisUtterance(steps[i].question);
+        speech.voice = english.find((v) => v.lang === "en-US") || english[0];
+        speech.lang = speech.voice.lang;
+        speech.rate = 0.9;
+        speech.onend = () => stopAudio();
+        speech.onerror = () => {
+          stopAudio();
+          toast("Озвучка недоступна. Можно открыть перевод.");
+        };
+        $("#audio span").textContent = "Стоп";
+        synth.speak(speech);
+      }
+      function begin() {
+        generation++;
+        stopAudio();
+        $("#notice").hidden = true;
+        viewport.classList.remove("leaving", "flip");
+        viewport.classList.toggle("chat-view", mode === "chat");
+        return generation;
+      }
+      // Each rerun cancels any previous staged reveal, including an unfinished typing indicator.
+      function later(ms, id, callback) {
+        if (id !== generation) return;
+        if (!motion || ms === 0) return callback();
+        setTimeout(() => {
+          if (id === generation) callback();
+        }, ms);
+      }
+      function progress(n, current = n < 5) {
+        document.querySelectorAll(".rail i").forEach((b, i) => {
+          b.classList.toggle("done", i < n);
+          b.classList.toggle("live", i === n && current && mode !== "original");
+        });
+        $("#progress").innerHTML =
+          mode === "original"
+            ? `<span>Ответов ${n} из 5</span>`
+            : `<strong>${n === 5 ? "Диалог завершён" : current ? "Фраза " + (n + 1) + " из 5" : "Разбор фразы " + n}</strong><span>Ответов ${n} из 5</span>`;
+      }
+      function same(i) {
+        const norm = (s) => s.toLowerCase().replace(/[.,!? ]/g, "");
+        return norm(answers[i]) === norm(steps[i].sample);
+      }
+      function discussion(i) {
+        return same(i)
+          ? steps[i].tip
+          : "В макете нет проверки ИИ. Вот один из возможных ответов на эту фразу.";
+      }
+      function feedback(i, cls = "", inChat = false) {
+        const old = mode === "original";
+        const head = old
+          ? "Твой ответ"
+          : icon("check") + (inChat ? "Репетитор" : "Разбор ответа " + (i + 1));
+        return `<section class="feedback ${cls}">
+     <div class="who">${head}</div>
+     ${inChat ? "" : `<p lang="en" class="yours">${escapeText(answers[i])}</p>`}
+     <p class="explain">${discussion(i)}</p>
+     <div lang="en" class="better">${old ? "" : icon("arrow")}<span>${steps[i].better}</span></div>
+   </section>`;
+      }
+      function tools(i) {
+        return `<p class="translation" id="translation" hidden>${steps[i].ru}</p>
+    <div class="cue-tools">
+      <button id="audio" class="pill" data-action="listen">${icon("voice")}<span>Слушать</span></button>
+      <button id="translate" class="pill" data-action="translate" aria-pressed="false" aria-controls="translation">${mode === "original" ? "" : icon("lang")}Перевод</button>
+    </div>`;
+      }
+      function promptCard(i, cls = "") {
+        const q = steps[i];
+        if (mode === "original")
+          return `<section class="old-card"><p>${q.task}</p><h2 lang="en">${q.question}</h2>${tools(i)}</section>`;
+        if (mode === "chat")
+          return `<article class="live-prompt ${cls}">
+    <div class="sender">${icon("cup")}Бариста · Фраза ${i + 1}</div>
+    <section class="question"><h2 lang="en">${q.question}</h2><p class="situation">${q.task}</p>${tools(i)}</section></article>`;
+        return `<section class="question ${cls}">${cup}<p class="kicker">Бариста · Фраза ${i + 1}</p>
+    <h2 lang="en">${q.question}</h2><p class="situation">${q.task}</p>${tools(i)}</section>`;
+      }
+      function sizeInput() {
+        const el = $("#answer");
+        if (!el) return;
+        el.style.height = "auto";
+        el.style.height = Math.min(el.scrollHeight, 65) + "px";
+        $(".send").disabled = !el.value.trim();
+        draft = el.value;
+      }
+      function input(i) {
+        phase = "ready";
+        progress(i);
+        composer.innerHTML = `<form id="reply">
+    <div class="composer-label"><label for="answer">${mode === "original" ? "Твой ответ" : "Твоя очередь"}</label>
+     <button type="button" data-action="example" title="Вернуть готовый ответ">${icon("bulb")}Пример</button></div>
+    <div class="input-box">
+      <textarea id="answer" rows="1" maxlength="160" spellcheck="false" placeholder="Твой ответ по-английски" aria-label="Твой ответ" enterkeyhint="send" lang="en"></textarea>
+      <button type="submit" class="send" aria-label="Отправить ответ" title="Отправить ответ">${icon("send")}</button>
+    </div>
+    <small class="small-text">Пример можно изменить или отправить сразу</small>
+  </form>`;
+        $("#answer").value = draft;
+        sizeInput();
+        $("#reply").onsubmit = (event) => {
+          event.preventDefault();
+          send();
+        };
+        $("#answer").oninput = sizeInput;
+        $("#answer").onkeydown = (event) => {
+          if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+            event.preventDefault();
+            if (!event.repeat) send();
+          }
+        };
+        announce(`Фраза ${i + 1} из 5. ${steps[i].question} ${steps[i].task}`);
+      }
+      function scrollEnd(animate = false) {
+        viewport.scrollTo({
+          top: viewport.scrollHeight,
+          behavior: animate && motion ? "smooth" : "instant",
+        });
+      }
+      function showLatest() {
+        if (mode === "chat") return scrollEnd();
+        const card = viewport.querySelector(".question,.old-card");
+        if (!card) return;
+        const offset = card.getBoundingClientRect().bottom - viewport.getBoundingClientRect().bottom + 5;
+        if (offset > 0) viewport.scrollBy({ top: offset, behavior: motion ? "smooth" : "instant" });
+      }
+      function waitCue(text) {
+        composer.innerHTML = `<div class="sending">${dots}${text}</div>`;
+      }
+      function send() {
+        if (phase !== "ready" || !draft.trim() || answers.length >= 5) return;
+        const id = begin();
+        phase = "sending";
+        const n = answers.push(draft.trim());
+        draft = steps[n]?.sample || "";
+        waitCue("Разбираем ответ");
+        announce("Разбираем ответ");
+        if (mode === "chat") {
+          chat(n, id);
+          return;
+        }
+        if (mode !== "original") later(180, id, () => viewport.classList.add("leaving"));
+        later(430, id, () => render(false));
+      }
+      function auto(n, id, instant) {
+        if (!n) return ask(0);
+        progress(n, false);
+        viewport.innerHTML = feedback(n - 1, instant ? "" : "rise") + '<div id="incoming"></div>';
+        waitCue("Бариста отвечает");
+        announce("Разбор ответа " + n + ". " + discussion(n - 1));
+        later(instant ? 0 : 740, id, () => {
+          $("#incoming").innerHTML =
+            `<div class="divider ${instant ? "" : "rise"}">${icon("down")}Следующая фраза</div>${promptCard(n, instant ? "" : "next-card")}`;
+          input(n);
+          showLatest();
+        });
+      }
+      function ask(n) {
+        viewport.innerHTML = `<div class="single push">${promptCard(n)}
+    ${n ? `<button class="last-note" data-action="previous">${icon("check")}Вспомнить разбор фразы ${n}${icon("history")}</button>` : ""}
+    </div>`;
+        viewport.scrollTop = 0;
+        input(n);
+      }
+      function manual(n) {
+        if (!n) return ask(0);
+        phase = "manual";
+        progress(n, false);
+        viewport.innerHTML = `<div class="rise manual-review"><section class="review">${cup}<div class="kicker">Бариста</div>
+    <h3 lang="en">${steps[n - 1].question}</h3><p class="situation">${steps[n - 1].ru}</p></section>${feedback(n - 1)}</div>`;
+        composer.innerHTML = `<div class="rise"><p class="preview">Следующая фраза · ${n + 1} из 5</p>
+    <button class="primary" data-action="next">Дальше ${icon("arrow")}</button></div>`;
+        announce("Разбор ответа " + n + ". " + discussion(n - 1) + " Нажми «Дальше», чтобы продолжить.");
+      }
+      function original(n) {
+        viewport.innerHTML = (n ? feedback(n - 1) : "") + promptCard(n);
+        input(n);
+      }
+      function chat(n, id, instant = false) {
+        phase = "preparing";
+        viewport.classList.add("chat-view");
+        const played = answers
+          .slice(0, n)
+          .map(
+            (answer, i) => `<article>
+    <div class="sender">${icon("cup")}Бариста · Фраза ${i + 1}</div>
+    <div class="bubble" lang="en">${steps[i].question}</div>
+    <div class="chat-line ${i === n - 1 && !instant ? "pop" : ""}" lang="en">${escapeText(answer)}</div>
+    ${i === n - 1 ? "" : feedback(i, "", true)}
+    </article>`,
+          )
+          .join("");
+        viewport.innerHTML = `<div class="chat-list">${played}</div>`;
+        const thread = viewport.firstElementChild;
+        if (!n) {
+          thread.innerHTML = promptCard(n, "pop");
+          input(0);
+          return;
+        }
+        progress(n - 1);
+        waitCue("Разбираем ответ");
+        scrollEnd();
+        later(instant ? 0 : 390, id, () => {
+          thread.lastElementChild.insertAdjacentHTML(
+            "beforeend",
+            feedback(n - 1, instant ? "" : "pop", true),
+          );
+          progress(n, false);
+          announce("Репетитор. " + discussion(n - 1));
+          if (n === 5) {
+            composer.innerHTML = "";
+            scrollEnd(true);
+            later(instant ? 0 : 750, id, () => finish(n));
+            return;
+          }
+          waitCue("Бариста печатает");
+          scrollEnd(true);
+          later(instant ? 0 : 870, id, () => {
+            thread.insertAdjacentHTML("beforeend", promptCard(n, instant ? "" : "pop"));
+            input(n);
+            scrollEnd(!instant);
+          });
+        });
+      }
+      function finish(n) {
+        phase = "done";
+        viewport.classList.remove("chat-view");
+        progress(n, false);
+        viewport.innerHTML = `${feedback(4, "rise")}<section class="result rise">
+    <div class="who">${icon("check")}Итог · 5 из 5</div>
+    <h2>Диалог в кофейне завершён</h2>
+    <p>Полезная фраза из разговора</p><p lang="en">${steps[1].question}</p>
+    <p>${steps[1].ru}</p>
+  </section>`;
+        viewport.scrollTop = 0;
+        composer.innerHTML = `<button class="primary" data-action="read">${icon("history")}Перечитать диалог</button>
+    <button class="action wide" data-action="start">Начать заново</button>`;
+        announce("Пять ответов из пяти. Диалог завершён.");
+      }
+      function render(instant = false) {
+        const id = begin(),
+          n = answers.length;
+        phase = "preparing";
+        highlightMode();
+        viewport.scrollTop = 0;
+        if (mode === "chat") return chat(n, id, instant);
+        if (n === 5) return finish(n);
+        if (mode === "manual") return manual(n);
+        if (mode === "original") return original(n);
+        auto(n, id, instant);
+      }
+      // Replay includes the prior prompt so the reviewer sees exactly what changes.
+      function replay() {
+        const n = answers.length;
+        if (!n || mode === "chat") {
+          render();
+          return;
+        }
+        const id = begin();
+        phase = "replay";
+        highlightMode();
+        const previous = n - 1;
+        progress(previous);
+        viewport.scrollTop = 0;
+        viewport.innerHTML =
+          (mode === "auto" && previous
+            ? feedback(previous - 1) + '<div class="divider">Следующая фраза</div>'
+            : "") +
+          (mode === "original" && previous ? feedback(previous - 1) : "") +
+          promptCard(previous);
+        composer.innerHTML = `<div class="sending"><span lang="en">${escapeText(answers[previous])}</span> ${dots}</div>`;
+        if (mode !== "original") later(300, id, () => viewport.classList.add("leaving"));
+        if (motion) later(560, id, () => render());
+        else
+          setTimeout(() => {
+            if (id === generation) render();
+          }, 560);
+      }
+      function start() {
+        answers.length = 0;
+        draft = steps[0].sample;
+        render();
+      }
+      function transcript(lastOnly) {
+        stopAudio();
+        $("#sheetTitle").textContent = lastOnly ? "Последний разбор" : "История диалога";
+        $("#sheet-body").innerHTML = answers.length
+          ? answers
+              .map((_, i) => {
+                if (lastOnly && i !== answers.length - 1) return "";
+                return `<article><p class="kicker">Фраза ${i + 1}</p><h3 lang="en">${steps[i].question}</h3>${feedback(i)}</article>`;
+              })
+              .join("")
+          : "<article>Ответь на первую фразу, чтобы увидеть разбор.</article>";
+        sheet.showModal();
+        sheet.scrollTop = 0;
+      }
+      modes.forEach(
+        (b) =>
+          (b.onclick = () => {
+            const sameMode = mode === b.dataset.mode;
+            mode = b.dataset.mode;
+            if (sameMode || mode === "original") replay();
+            else render();
+          }),
+      );
+      $("#start").onclick = start;
+      $("#replay").onclick = replay;
+      $("#history").onclick = () => transcript(false);
+      $("#close").onclick = () => sheet.close();
+      sheet.addEventListener("close", () => {
+        if (!sheet.open) $("#sheet-body").replaceChildren();
+      });
+      sheet.addEventListener("click", (e) => {
+        if (e.target !== sheet) return;
+        const r = sheet.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+          sheet.close();
+      });
+      $("#theme").onclick = () => {
+        const dark = root.dataset.theme !== "dark";
+        root.dataset.theme = dark ? "dark" : "light";
+        $("#theme").innerHTML = icon(dark ? "light" : "dark");
+        $("#theme").title = dark ? "Включить светлую тему" : "Включить тёмную тему";
+        $("#theme").setAttribute("aria-label", $("#theme").title);
+      };
+      function changeMotion(value) {
+        motion = value;
+        preferences();
+        if (phase === "ready" || phase === "done" || phase === "manual") return;
+        render(true);
+      }
+      $("#motion").onclick = () => changeMotion(!motion);
+      motionQuery.addEventListener?.("change", (e) => changeMotion(!e.matches));
+      $(".screen").addEventListener("click", (event) => {
+        const b = event.target.closest("[data-action]");
+        if (!b) return;
+        const n = answers.length;
+        switch (b.dataset.action) {
+          case "read":
+            transcript(false);
+            break;
+          case "previous":
+            transcript(true);
+            break;
+          case "start":
+            start();
+            break;
+          case "next":
+            if (phase !== "manual") return;
+            phase = "advancing";
+            const id = begin();
+            viewport.classList.add("flip");
+            b.disabled = true;
+            later(205, id, () => {
+              viewport.classList.remove("flip");
+              ask(n);
+            });
+            break;
+          case "listen":
+            if (phase === "ready") readQuestion(n);
+            break;
+          case "translate":
+            if (phase !== "ready") return;
+            const t = $("#translation");
+            t.hidden = !t.hidden;
+            b.setAttribute("aria-pressed", String(!t.hidden));
+            showLatest();
+            break;
+          case "example":
+            if (phase !== "ready") return;
+            $("#answer").value = steps[n].sample;
+            sizeInput();
+            break;
+        }
+      });
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) stopAudio();
+      });
+      if (window.speechSynthesis) window.speechSynthesis.getVoices();
+      preferences();
+      render();
+    </script>
+  </body>
+</html>
