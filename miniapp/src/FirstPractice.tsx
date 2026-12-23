@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useBackGuard } from "./backGuard";
 import { Icon as Glyph } from "./ds-react/Icon";
 import { Button } from "./ds-react/Button";
@@ -47,19 +53,85 @@ const errors: Record<string, string> = {
   provider: "Не удалось получить разбор. Можно повторить без потери шага.",
   overload: "Сейчас много запросов. Попробуй чуть позже.",
 };
-function Feedback({ turn }: { turn: Turn }) {
+const partners: Record<string, [string, string]> = {
+  coffee: ["Бариста", "coffee"],
+  work: ["Коллега", "briefcase-business"],
+  meet: ["Сэм", "messages-square"],
+  start: ["Сэм", "messages-square"],
+  hotel: ["Администратор", "hotel"],
+  interview: ["Интервьюер", "briefcase-business"],
+  shop: ["Продавец", "shopping-bag"],
+  airport: ["Сотрудник аэропорта", "plane"],
+  restaurant: ["Официант", "utensils"],
+  travel: ["Водитель", "bus"],
+  doctor: ["Регистратор", "calendar-days"],
+};
+
+function Speaker({ scene, slot }: { scene: string | null; slot: number }) {
+  const [role, icon] = partners[scene || ""] ?? [
+    "Собеседник",
+    "message-circle",
+  ];
+  return (
+    <div className="fp-speaker">
+      <Icon name={icon} size={17} />
+      {role} · Фраза {slot}
+    </div>
+  );
+}
+function Feedback({ turn, chat = false }: { turn: Turn; chat?: boolean }) {
   const ref = useSeen<HTMLDivElement>("tip" + turn.slot, () =>
     signal("demo_feedback_visible", turn.slot),
   );
   return (
     <div className="fp-feedback" ref={ref}>
-      <span className="fp-kicker">Твой ответ</span>
-      <p lang="en">{turn.answer}</p>
+      <span className="fp-kicker">
+        {chat ? (
+          <>
+            <Icon name="circle-check" size={16} />
+            Репетитор
+          </>
+        ) : (
+          "Твой ответ"
+        )}
+      </span>
+      {!chat && <p lang="en">{turn.answer}</p>}
       <p>{turn.tip}</p>
-      <strong lang="en">{turn.better}</strong>
+      <strong lang="en">
+        {chat && <Icon name="arrow-right" size={17} />}
+        {turn.better}
+      </strong>
     </div>
   );
 }
+function ChatTurn({ turn }: { turn: Turn }) {
+  return (
+    <article className="fp-exchange">
+      <Speaker scene={turn.scene} slot={turn.slot} />
+      <div className="fp-bubble" lang="en">
+        {turn.en}
+      </div>
+      <div className="fp-mine" lang="en">
+        {turn.answer}
+      </div>
+      <Feedback turn={turn} chat />
+    </article>
+  );
+}
+
+function Typing({ children }: { children: string }) {
+  return (
+    <div role="status" className="fp-typing">
+      <span aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </span>
+      {children}
+    </div>
+  );
+}
+
 function Transcript({ dialog }: { dialog: Dialog }) {
   return dialog.turns.length ? (
     <details className="fp-transcript">
@@ -172,6 +244,14 @@ export function FirstPractice({
   const [voice, setVoice] = useState(""),
     [speaking, setSpeaking] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
+  const thread = useRef<HTMLDivElement>(null);
+  const usedHint = useRef(false);
+  const [sending, setSending] = useState(false);
+  const [arriving, setArriving] = useState<number>();
+  const typing = arriving !== undefined && arriving === dialog?.revision;
+  const chat = !!dialog?.prompt;
+  const reduced = () =>
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const mic = useRef<MediaRecorder | null>(null);
   const player = useRef<HTMLAudioElement | null>(null);
   const pending = useRef<{
@@ -211,13 +291,14 @@ export function FirstPractice({
   }, []);
   const show = useCallback(
     (d: Dialog) => {
-      if (!alive.current) return;
+      if (!alive.current || d.revision < latest.current.revision) return;
       if (d.n !== latest.current.n || d.revision !== latest.current.revision) {
         setHint(0);
         setTranslate(false);
         stopPlayback();
         if (d.n !== latest.current.n) {
           setText("");
+          usedHint.current = false;
           cancel();
           pending.current = undefined;
         }
@@ -306,11 +387,67 @@ export function FirstPractice({
       stopPlayback();
     };
   }, []);
+  // Only a newly submitted answer gets a typing beat. Restores and refocus show the current turn immediately.
   useEffect(() => {
-    if (!dialog) return;
-    top.current?.scrollIntoView({ block: "start" });
-    if (dialog.completed) top.current?.querySelector("h1")?.focus();
-  }, [dialog?.n, dialog?.started]);
+    if (arriving === undefined) return;
+    const timer = window.setTimeout(() => setArriving(undefined), 760);
+    return () => window.clearTimeout(timer);
+  }, [arriving]);
+
+  useLayoutEffect(() => {
+    const box = top.current;
+    if (!box || !dialog) return;
+    if (!chat) {
+      box.scrollIntoView({ block: "start" });
+      if (dialog.completed) box.querySelector("h1")?.focus();
+    } else if (box.parentElement) box.parentElement.scrollTop = 0;
+  }, [chat, dialog?.started, dialog?.completed]);
+
+  // The keyboard may shrink only the visual viewport in a mobile webview.
+  useLayoutEffect(() => {
+    const box = top.current,
+      view = window.visualViewport;
+    if (!chat || !box || !view) return;
+    const fit = () => {
+      if (view.scale !== 1) return;
+      box.style.setProperty("--fp-height", Math.round(view.height) + "px");
+      box.toggleAttribute("data-short", view.height < 600);
+    };
+    fit();
+    view.addEventListener("resize", fit);
+    return () => {
+      view.removeEventListener("resize", fit);
+      box.style.removeProperty("--fp-height");
+      box.removeAttribute("data-short");
+    };
+  }, [chat]);
+
+  useLayoutEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = el.scrollHeight + "px";
+  }, [text, recording, voice, sending, typing, chat]);
+
+  useLayoutEffect(() => {
+    const el = thread.current;
+    if (!chat || !el) return;
+    const bottom = () => (el.scrollTop = el.scrollHeight);
+    bottom();
+    const observer = new ResizeObserver(bottom);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [chat]);
+
+  useLayoutEffect(() => {
+    const el = thread.current;
+    if (!el) return;
+    el.scrollTo({
+      top: el.scrollHeight,
+      behavior: reduced() ? "auto" : "smooth",
+    });
+  }, [dialog?.n, dialog?.difficulty, typing, sending, translate, hint, error]);
+
   const exit = () => {
     void practiceRequest(
       "state",
@@ -421,7 +558,14 @@ export function FirstPractice({
     }
   };
   const send = () => {
-    if (recording || busy || (!voice && !text.trim())) return;
+    if (
+      recording ||
+      busy ||
+      typing ||
+      working.current ||
+      (!voice && !text.trim())
+    )
+      return;
     stopPlayback();
     const { revision } = latest.current;
     if (
@@ -435,18 +579,43 @@ export function FirstPractice({
         request_id: unique(),
         answer: voice ? "" : text,
         voice,
-        hinted: hint > 0,
+        hinted: usedHint.current,
       };
-    void run(() => practiceRequest("answer", pending.current!));
+    const request = pending.current;
+    setSending(true);
+    void run(async () => {
+      const next = await practiceRequest("answer", request);
+      if (
+        alive.current &&
+        next.prompt &&
+        next.n === latest.current.n + 1 &&
+        !reduced()
+      )
+        setArriving(next.revision);
+      return next;
+    }).finally(() => {
+      if (alive.current) setSending(false);
+    });
   };
   const d = dialog;
   const q = d?.prompt;
-  const prev = d?.turns.find((t) => t.slot === d.n);
+  const help = (level: 1 | 2) => {
+    if (!d) return;
+    if (!usedHint.current) signal("demo_hint", d.n);
+    usedHint.current = true;
+    setHint(hint === level ? 0 : level);
+  };
+  const waiting = sending || typing;
   const start = (scene: string) => void run(() => state("start", { scene }));
   return (
-    <main className="fp" ref={top}>
+    <main className={chat ? "fp fp-conversation" : "fp"} ref={top}>
       <div className="fp-row fp-top">
-        <span className="fp-kicker">{d?.title || "English Tutor"}</span>
+        <span className="fp-kicker">
+          {chat && (
+            <Icon name={partners[d?.scene || ""]?.[1] || "message-circle"} />
+          )}{" "}
+          {d?.title || "English Tutor"}
+        </span>
         <button className="fp-link" onClick={exit}>
           {!d?.started ? "Пропустить" : "На главную"}{" "}
           <Icon name="arrow-right" size={16} />
@@ -458,17 +627,29 @@ export function FirstPractice({
             <>
               <div className="fp-rail" aria-hidden="true">
                 {[1, 2, 3, 4, 5].map((i) => (
-                  <i key={i} className={i <= d.n ? "filled" : ""} />
+                  <i
+                    key={i}
+                    className={
+                      i <= d.n
+                        ? "filled"
+                        : chat && i === d.n + 1
+                          ? "fp-live"
+                          : ""
+                    }
+                  />
                 ))}
               </div>
-              <span className="fp-note">Ответов {d.n} из 5</span>
+              <div className="fp-row fp-note">
+                {chat && <b>Фраза {d.n + 1} из 5</b>}
+                <span>Ответов {d.n} из 5</span>
+              </div>
             </>
           ) : (
             <h1>Попробуем поговорить по-английски?</h1>
           )}
         </div>
       )}
-      {error && (
+      {error && !chat && (
         <div role="alert" className="fp-error">
           {error}{" "}
           <button
@@ -529,168 +710,249 @@ export function FirstPractice({
           </Button>
         </section>
       ) : d && q ? (
-        <section className="fp-chat">
-          {prev ? (
-            <Feedback key={prev.slot} turn={prev} />
-          ) : d.n > 0 ? (
-            <p className="fp-note">
-              Прошлые реплики уже удалены. Продолжим с этого шага.
-            </p>
-          ) : null}
-          <div className="fp-question">
-            <p>{q.task}</p>
-            <h2 lang="en">{q.en}</h2>
-            {translate && <p>{q.ru}</p>}
-            <div className="fp-tools">
-              <button
-                disabled={busy || recording}
-                onClick={() => void listen()}
+        <section className="fp-chat" aria-label="Разговор">
+          <div
+            className="fp-thread"
+            role="log"
+            aria-label="История диалога"
+            aria-relevant="additions"
+            tabIndex={0}
+            ref={thread}
+          >
+            {d.turns.length < d.n && (
+              <p className="fp-note">
+                Прошлые реплики уже удалены. Продолжим с этого шага.
+              </p>
+            )}
+            {d.turns.map((turn) => (
+              <ChatTurn key={turn.slot} turn={turn} />
+            ))}
+            {typing ? (
+              <Typing>
+                {(partners[d.scene || ""]?.[0] || "Собеседник") + " печатает"}
+              </Typing>
+            ) : (
+              <article
+                className="fp-exchange fp-current"
+                key={"question-" + d.n}
               >
-                <Icon name="volume-2" size={17} />
-                {speaking ? "Стоп" : "Слушать"}
-              </button>
-              <button
-                aria-pressed={translate}
-                onClick={() => {
-                  if (!translate) signal("demo_translate", d.n);
-                  setTranslate(!translate);
-                }}
-              >
-                Перевод
-              </button>
-            </div>
-          </div>
-          {hint > 0 ? (
-            <div className="fp-hint">
-              {q.hint}
-              <br />
-              {hint === 1 ? (
-                <button onClick={() => setHint(2)}>Показать пример</button>
-              ) : (
-                <>
-                  <p lang="en">{q.example}</p>
+                <Speaker scene={d.scene} slot={d.n + 1} />
+                {sending ? (
+                  <>
+                    <div className="fp-bubble" lang="en">
+                      {q.en}
+                    </div>
+                    <div className="fp-mine">
+                      {voice ? "Голосовой ответ" : text}
+                    </div>
+                    <Typing>Репетитор разбирает ответ</Typing>
+                  </>
+                ) : (
+                  <div className="fp-question">
+                    <h2 lang="en">{q.en}</h2>
+                    <p>{q.task}</p>
+                    {translate && <p className="fp-translation">{q.ru}</p>}
+                    <div className="fp-tools">
+                      <button
+                        disabled={busy || recording}
+                        onClick={() => void listen()}
+                      >
+                        <Icon name="volume-2" size={17} />
+                        {speaking ? "Стоп" : "Слушать"}
+                      </button>
+                      <button
+                        aria-pressed={translate}
+                        onClick={() => {
+                          if (!translate) signal("demo_translate", d.n);
+                          setTranslate(!translate);
+                        }}
+                      >
+                        <Icon name="languages" size={16} />
+                        Перевод
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </article>
+            )}
+            {!waiting && hint > 0 && (
+              <div className="fp-hint">
+                <div className="fp-row">
+                  <b>{hint === 1 ? "Опорные слова" : "Пример ответа"}</b>
                   <button
-                    disabled={!!voice || recording || busy}
-                    onClick={() => {
-                      setText(q.example);
-                      input.current?.focus();
-                    }}
+                    aria-label="Закрыть подсказку"
+                    onClick={() => setHint(0)}
                   >
-                    Вставить и изменить
+                    <Icon name="x" size={18} />
                   </button>
-                </>
+                </div>
+                {hint === 1 ? (
+                  <>
+                    <p>{q.hint}</p>
+                    <button onClick={() => help(2)}>Показать пример</button>
+                  </>
+                ) : (
+                  <>
+                    <p lang="en">{q.example}</p>
+                    <button
+                      disabled={!!voice || recording || busy}
+                      onClick={() => {
+                        setText(q.example);
+                        setHint(0);
+                        input.current?.focus({ preventScroll: true });
+                      }}
+                    >
+                      {text.trim()
+                        ? "Заменить мой текст"
+                        : "Вставить и изменить"}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
+            {error && (
+              <div role="alert" className="fp-error">
+                {error}{" "}
+                <button
+                  disabled={busy}
+                  onClick={() => void run(() => state("state"))}
+                >
+                  Обновить
+                </button>
+              </div>
+            )}
+          </div>
+          <div className="fp-compose">
+            <div className="fp-row fp-choices">
+              <b>
+                {waiting
+                  ? "Диалог продолжается…"
+                  : recording
+                    ? "Запись…"
+                    : voice
+                      ? "Твой ответ"
+                      : "Твоя очередь"}
+              </b>
+              {!voice && !recording && !waiting && (
+                <div>
+                  <button
+                    title="Не знаю, что сказать"
+                    aria-expanded={hint === 1}
+                    disabled={busy}
+                    onClick={() => help(1)}
+                  >
+                    <Icon name="lightbulb" size={16} />
+                    Подсказка
+                  </button>
+                  <button
+                    disabled={busy}
+                    aria-expanded={hint === 2}
+                    onClick={() => help(2)}
+                  >
+                    Пример
+                  </button>
+                </div>
               )}
             </div>
-          ) : (
-            <button
-              className="fp-link"
-              onClick={() => {
-                setHint(1);
-                signal("demo_hint", d.n);
+            <form
+              className="fp-input"
+              onSubmit={(e) => {
+                e.preventDefault();
+                send();
               }}
             >
-              <Icon name="lightbulb" size={18} />
-              Не знаю, что сказать
-            </button>
-          )}
-          <form
-            className="fp-input"
-            onSubmit={(e) => {
-              e.preventDefault();
-              send();
-            }}
-          >
-            {voice || recording ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    cancel();
-                    signal("demo_record_cancel", d.n);
-                  }}
-                  disabled={busy}
-                >
-                  Отмена
-                </button>
-                {recording ? (
-                  <button
-                    className="fp-recording"
-                    type="button"
-                    onClick={() => void record()}
-                  >
-                    Остановить запись
-                  </button>
-                ) : (
-                  <span>Запись готова</span>
-                )}
-              </>
-            ) : (
-              <>
-                <textarea
-                  ref={input}
-                  disabled={busy}
-                  value={text}
-                  rows={2}
-                  maxLength={300}
-                  placeholder="Твой ответ по-английски"
-                  aria-label="Твой ответ"
-                  onChange={(e) => setText(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (
-                      e.key === "Enter" &&
-                      !e.shiftKey &&
-                      !e.nativeEvent.isComposing
-                    ) {
-                      e.preventDefault();
-                      send();
-                    }
-                  }}
-                />
-                {!text.trim() && (
+              {!waiting && (voice || recording) ? (
+                <>
                   <button
                     type="button"
+                    onClick={() => {
+                      cancel();
+                      signal("demo_record_cancel", d.n);
+                    }}
                     disabled={busy}
-                    aria-label="Записать голос"
-                    onClick={() => void record()}
                   >
-                    <Icon name="mic" />
+                    Отмена
                   </button>
-                )}
-              </>
-            )}
-            {!recording && (
-              <button
-                className="fp-send"
-                type="submit"
-                aria-label="Отправить"
-                disabled={busy || (!text.trim() && !voice)}
-              >
-                <Icon name="arrow-up" size={23} />
-              </button>
-            )}
-          </form>
-          {busy && <p role="status">Подожди секунду…</p>}
-          <div className="fp-row fp-tools">
-            {(["A1", "A2", "B1"] as const).map((v, i) => (
-              <button
-                key={v}
-                disabled={busy || recording || d.difficulty === v}
-                aria-pressed={d.difficulty === v}
-                onClick={() =>
-                  void run(() => state("difficulty", { difficulty: v }))
-                }
-              >
-                {["Попроще", "Средне", "Посложнее"][i]}
-              </button>
-            ))}
+                  {recording ? (
+                    <button
+                      className="fp-recording"
+                      type="button"
+                      onClick={() => void record()}
+                    >
+                      Остановить запись
+                    </button>
+                  ) : (
+                    <span>Запись готова</span>
+                  )}
+                </>
+              ) : (
+                <>
+                  <textarea
+                    ref={input}
+                    disabled={busy || waiting}
+                    value={waiting ? "" : text}
+                    rows={1}
+                    maxLength={300}
+                    placeholder={waiting ? "" : "Напиши свой ответ"}
+                    aria-label="Твой ответ"
+                    onChange={(e) => setText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (
+                        e.key === "Enter" &&
+                        !e.shiftKey &&
+                        !e.nativeEvent.isComposing
+                      ) {
+                        e.preventDefault();
+                        send();
+                      }
+                    }}
+                  />
+                  {!waiting && !text.trim() && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-label="Записать голос"
+                      onClick={() => void record()}
+                    >
+                      <Icon name="mic" />
+                    </button>
+                  )}
+                </>
+              )}
+              {!recording && (
+                <button
+                  className="fp-send"
+                  type="submit"
+                  aria-label="Отправить"
+                  disabled={busy || waiting || (!text.trim() && !voice)}
+                >
+                  <Icon name="arrow-up" size={23} />
+                </button>
+              )}
+            </form>
+            <div className="fp-row fp-tools fp-levels">
+              {(["A1", "A2", "B1"] as const).map((v, i) => (
+                <button
+                  key={v}
+                  disabled={busy || typing || recording || d.difficulty === v}
+                  aria-pressed={d.difficulty === v}
+                  onClick={() =>
+                    void run(() => state("difficulty", { difficulty: v }))
+                  }
+                >
+                  {["Попроще", "Средне", "Посложнее"][i]}
+                </button>
+              ))}
+            </div>
           </div>
-          <Transcript dialog={d} />
-          <p className="fp-note">
-            Используй вымышленные данные. Текст доступен 24 часа, запись не
-            сохраняем.
-          </p>
         </section>
       ) : null}
+      {chat && d?.n === 0 && (
+        <p className="fp-note fp-privacy">
+          Используй вымышленные данные. Текст доступен 24 часа, запись не
+          сохраняем.
+        </p>
+      )}
       {!d?.completed && !d?.pending && (
         <button
           className="fp-ready"

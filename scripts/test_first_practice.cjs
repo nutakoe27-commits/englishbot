@@ -53,6 +53,7 @@ async function session(width = 390, theme = "light", mode = "web") {
     p.on("pageerror", (e) => errors.push(e.message));
   });
   const requests = [];
+  const hints = [];
   await ctx.route("**/*", async (r) => {
     const url = new URL(r.request().url());
     if (url.hostname === "checkout.invalid")
@@ -63,6 +64,11 @@ async function session(width = 390, theme = "light", mode = "web") {
     if (![base, api, admin].includes(url.origin)) return r.abort();
     const path = url.pathname;
     if (path.startsWith("/api/")) requests.push(path);
+    if (
+      path === "/api/first-practice/answer" &&
+      r.request().method() === "POST"
+    )
+      hints.push(r.request().postDataJSON().hinted);
     if (url.origin === api) {
       const response = await r.fetch().catch(() => null);
       if (!response) return r.abort();
@@ -78,7 +84,7 @@ async function session(width = 390, theme = "light", mode = "web") {
     return r.continue();
   });
   const p = await ctx.newPage();
-  return { ctx, p, requests };
+  return { ctx, p, requests, hints };
 }
 async function register(p, url = "/app") {
   await p.goto(base + url);
@@ -90,11 +96,35 @@ async function register(p, url = "/app") {
   await p.locator("input[type=password]").fill("SyntheticPractice42");
   await p.locator(".login-v2__form button[type=submit]").click();
 }
+async function ready(p, answered) {
+  await p.locator(".fp-current .fp-question").waitFor();
+  await p.locator(".fp-input .fp-send svg").waitFor();
+  await p.locator('.fp-input [aria-label="Записать голос"] svg').waitFor();
+  await p
+    .getByText("Фраза " + (answered + 1) + " из 5", { exact: true })
+    .waitFor();
+  assert.equal(await p.locator(".fp-mine").count(), answered);
+  assert.equal(await p.locator(".fp-feedback").count(), answered);
+  assert.equal(await p.locator(".fp-input textarea").inputValue(), "");
+  assert.equal(await button(p, "Отправить").isDisabled(), true);
+}
 async function answer(p, i, reply) {
   await p.locator(".fp-input textarea").fill(reply);
   await button(p, "Отправить").click();
   await p.getByText("Ответов " + i + " из 5", { exact: true }).waitFor();
   assert.equal(await p.locator(".retention-backdrop").count(), 0);
+  if (i < 5) {
+    if (i === 1) {
+      await p.getByText("Бариста печатает").waitFor();
+      assert(await button(p, "Отправить").isDisabled());
+    }
+    await ready(p, i);
+    assert.equal(await p.locator(".fp-mine").last().innerText(), reply);
+    await p.waitForFunction(() => {
+      const log = document.querySelector(".fp-thread");
+      return log && log.scrollHeight - log.scrollTop - log.clientHeight <= 2;
+    });
+  }
 }
 async function run() {
   browser = await chromium.launch({
@@ -110,7 +140,7 @@ async function run() {
     [768, "light", "pwa"],
     [1440, "dark", "web"],
   ]) {
-    const { ctx, p, requests } = await session(width, theme, mode);
+    const { ctx, p, requests, hints } = await session(width, theme, mode);
     await register(p, mode === "web" ? "/app" : "/");
     await p.getByText("Попробуем поговорить по-английски?").waitFor();
     await shot(p, "start-" + width);
@@ -126,6 +156,11 @@ async function run() {
       await button(p, "Остановить запись").click();
       await button(p, "Отправить").click();
       await p.getByText("Ответов 1 из 5").waitFor();
+      await ready(p, 1);
+      assert.equal(
+        await p.locator(".fp-mine").innerText(),
+        "A coffee, please.",
+      );
       await shot(p, "voice-" + width);
       await p.goBack();
       await p.locator(".fp-resume").waitFor();
@@ -139,12 +174,44 @@ async function run() {
       await p.setViewportSize({ width: 390, height: 470 });
       await p.locator(".fp-input textarea").focus();
       await shot(p, "keyboard");
+      await button(p, "Пример").click();
+      await button(p, "Вставить и изменить").click();
+      const input = p.locator(".fp-input textarea");
+      assert.equal(await input.inputValue(), "I'm a designer.");
+      await input.fill("I'm an engineer.");
+      await shot(p, "edited");
+      await input.press("Enter");
+      await ready(p, 1);
+      assert.equal(await p.locator(".fp-mine").innerText(), "I'm an engineer.");
+      await p.setViewportSize({ width: 320, height: 568 });
+      await button(p, "Пример").click();
+      await shot(p, "narrow");
+      await button(p, "Закрыть подсказку").click();
+      await input.fill("My own draft");
+      await button(p, "Пример").click();
+      await button(p, "Заменить мой текст").click();
+      assert.equal(await input.inputValue(), "I'm working on an app.");
+      assert.deepEqual(hints, [true]);
     } else {
       await button(p, "Заказать кофе").click();
+      await ready(p, 0);
+      const field = p.locator(".fp-input textarea");
+      await shot(p, "empty-" + width);
+      await field.fill("Coffee with oat milk");
+      await button(p, "Пример").click();
+      await button(p, "Заменить мой текст").waitFor();
+      await button(p, "Закрыть подсказку").click();
+      assert.equal(await field.inputValue(), "Coffee with oat milk");
+      await field.fill("");
       await button(p, "Перевод").click();
-      await button(p, "Не знаю, что сказать").click();
+      await button(p, "Подсказка").click();
       await button(p, "Показать пример").click();
+      await button(p, "Перевод").click();
+      await shot(p, "sample-" + width);
+      const sample = await p.locator(".fp-hint p").innerText();
       await button(p, "Вставить и изменить").click();
+      assert.equal(await field.inputValue(), sample);
+      assert.equal(requests.filter((x) => x.endsWith("/answer")).length, 0);
       if (width === 390) {
         await p.locator(".fp-input textarea").fill("");
         await p.evaluate(() => {
@@ -160,6 +227,11 @@ async function run() {
       await answer(p, 2, "Large, please");
       await p.reload();
       await p.getByText("Ответов 2 из 5").waitFor();
+      await ready(p, 2);
+      assert.deepEqual(await p.locator(".fp-mine").allInnerTexts(), [
+        "I want coffee.",
+        "Large, please",
+      ]);
       await p.evaluate(() => window.dispatchEvent(new Event("focus")));
       assert.equal(requests.filter((x) => x.endsWith("/claim")).length, 0);
       await answer(p, 3, "Milk please");
@@ -167,6 +239,7 @@ async function run() {
       assert.equal(requests.filter((x) => x.endsWith("/claim")).length, 0);
       await answer(p, 5, "No, thanks.");
       await p.locator(".fp-offer").waitFor();
+      assert.deepEqual(hints, [true, false, false, false, false]);
       await shot(p, "result-" + width);
       await p.reload();
       await p.locator(".fp-offer").waitFor();
@@ -242,6 +315,8 @@ async function run() {
   await tab.getByText("Ответов 1 из 5").waitFor();
   await second.close();
   await tab.unroute("**/api/first-practice/answer");
+  await ready(tab, 1);
+  await tab.emulateMedia({ reducedMotion: "reduce" });
   await tab.locator(".fp-input textarea").fill("Timeout fixture");
   await button(tab, "Отправить").click();
   await tab.getByText(/Преподаватель не успел/).waitFor();
@@ -249,9 +324,15 @@ async function run() {
   await tab.locator(".fp-input textarea").fill("Medium, please");
   await button(tab, "Отправить").click();
   await tab.getByText(/Связь прервалась/).waitFor();
+  assert.equal(
+    await tab.locator(".fp-input textarea").inputValue(),
+    "Medium, please",
+  );
   await tab.unroute("**/api/first-practice/answer");
   await button(tab, "Отправить").click();
   await tab.getByText("Ответов 2 из 5").waitFor();
+  assert.equal(await tab.locator(".fp-typing").count(), 0);
+  await ready(tab, 2);
   await tab.evaluate(() => window.dispatchEvent(new Event("focus")));
   await tab.evaluate(() => localStorage.clear());
   await tab.reload();

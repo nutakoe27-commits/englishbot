@@ -313,3 +313,348 @@
 .fp-seen + h1 {
   font-size: 26px;
 }
+
+/* Only the conversation owns a scrolling thread. Start, result and payment use the regular page. */
+.fp-conversation {
+  display: flex;
+  flex-direction: column;
+  height: calc(min(var(--fp-height, 100dvh), var(--app-vh, 100dvh)) - 2px);
+  margin: 0 auto;
+  padding-block: calc(8px + env(safe-area-inset-top, 0px))
+    max(8px, env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 768px) {
+  .app-shell:has(.fp-conversation) {
+    min-height: 0;
+    padding-bottom: 0;
+  }
+  .fp-conversation {
+    height: calc(min(var(--fp-height, 100dvh), var(--app-vh, 100dvh)) - 50px);
+  }
+}
+.fp-conversation .fp-top {
+  margin-bottom: 4px;
+  gap: 12px;
+}
+.fp-conversation .fp-top .fp-link {
+  flex: none;
+}
+.fp-conversation .fp-kicker,
+.fp-speaker,
+.fp-typing,
+.fp-choices > div,
+.fp .fp-choices button,
+.fp-thread .fp-feedback strong {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.fp-conversation .fp-top .fp-kicker {
+  font: 650 15px/1.25 var(--font-text);
+  color: var(--text);
+  text-transform: none;
+  letter-spacing: -0.01em;
+}
+.fp-conversation .fp-top .fp-kicker > span,
+.fp-conversation .fp-seen b {
+  color: var(--accent);
+}
+.fp-rail .fp-live {
+  background: var(--warn, #d7ac55);
+}
+.fp-conversation .fp-seen {
+  padding-bottom: 5px;
+}
+.fp-conversation .fp-rail {
+  margin: 5px 0 7px;
+}
+.fp-chat,
+.fp-thread,
+.fp-exchange {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.fp-chat,
+.fp-thread {
+  flex: 1 1 auto;
+}
+.fp-thread {
+  gap: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
+  margin-inline: -10px;
+  padding: 10px 10px 13px;
+}
+.fp-thread > * {
+  flex: none;
+}
+.fp-exchange {
+  gap: 8px;
+  align-items: flex-start;
+}
+.fp-speaker {
+  font-size: 12.5px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--text-dim);
+}
+.fp-bubble,
+.fp .fp-current .fp-question {
+  background: var(--bg-2);
+  box-shadow: var(--shadow-card);
+  border: 1px solid var(--border);
+  margin: 0;
+  border-radius: 5px 19px 19px;
+}
+.fp-bubble {
+  font: 700 21px/1.18 var(--font-display);
+  letter-spacing: -0.025em;
+  padding: 11px 14px;
+  max-width: 92%;
+}
+.fp-mine {
+  align-self: flex-end;
+  max-width: 86%;
+  font-size: 16px;
+  border-radius: 19px 19px 5px 19px;
+  padding: 10px 14px;
+  background: var(--accent);
+  color: var(--text-on-accent);
+  white-space: pre-wrap;
+}
+.fp-thread .fp-feedback {
+  margin: 2px 0 0;
+  max-width: 96%;
+  padding: 12px 14px;
+  border-radius: 5px 18px 18px;
+}
+.fp-thread .fp-feedback p {
+  margin: 6px 0 8px;
+}
+.fp-thread .fp-feedback strong {
+  align-items: flex-start;
+  line-height: 1.35;
+}
+.fp-thread .fp-feedback strong > span {
+  margin-top: 3px;
+}
+.fp-thread .fp-feedback strong,
+.fp-thread .fp-feedback .fp-kicker {
+  color: var(--accent-deep);
+}
+[data-theme="dark"] .fp-thread .fp-feedback strong,
+[data-theme="dark"] .fp-thread .fp-feedback .fp-kicker {
+  color: var(--text);
+}
+.fp .fp-current .fp-question {
+  width: 96%;
+  padding: 14px;
+}
+.fp .fp-current h2 {
+  font-size: clamp(22px, 6vw, 25px);
+  line-height: 1.15;
+  margin: 0 0 7px;
+  text-align: left;
+  text-wrap: pretty;
+}
+.fp-current .fp-question p {
+  font-size: 14px;
+  color: var(--text-dim);
+}
+.fp-current .fp-question .fp-translation {
+  color: var(--accent);
+  font-weight: 550;
+}
+.fp .fp-current .fp-tools button {
+  font-size: 13px;
+  min-height: 37px;
+  padding: 6px 11px;
+  gap: 6px;
+}
+.fp-thread .fp-hint,
+.fp-thread .fp-error {
+  margin: 0;
+  padding: 10px 14px;
+}
+.fp-hint .fp-row button {
+  min-width: 38px;
+  display: grid;
+  place-items: center;
+}
+.fp-typing {
+  font-size: 13px;
+  color: var(--text-dim);
+  padding: 4px 0;
+}
+.fp-typing > span {
+  display: flex;
+  gap: 4px;
+}
+.fp-typing i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.fp-compose {
+  flex: none;
+}
+.fp-choices {
+  min-height: 40px;
+  gap: 4px;
+  color: var(--accent);
+  font-size: 13px;
+}
+.fp-choices > div {
+  gap: 12px;
+}
+.fp .fp-choices button {
+  font-weight: 600;
+  min-height: 40px;
+  gap: 4px;
+}
+.fp .fp-choices button[aria-expanded="true"] {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.fp-conversation .fp-input {
+  background: var(--bg-2);
+  box-shadow: var(--shadow-card);
+  margin: 0 0 9px;
+  padding: 7px 8px 7px 12px;
+}
+.fp-conversation .fp-input:focus-within {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+.fp-conversation .fp-input textarea {
+  max-height: 80px;
+  resize: none;
+}
+.fp-conversation .fp-input button {
+  min-height: 44px;
+  min-width: 44px;
+}
+.fp .fp-levels {
+  gap: 5px;
+}
+.fp .fp-levels button {
+  flex: 1;
+  justify-content: center;
+  font-size: 12.5px;
+  padding: 6px 5px;
+  min-height: 36px;
+}
+.fp.fp-conversation .fp-privacy {
+  font-size: 12px;
+  text-align: center;
+  margin: 9px 0 0;
+}
+.fp .fp-ready {
+  flex: none;
+}
+.fp.fp-conversation .fp-ready {
+  margin-top: 3px;
+  font-size: 13px;
+}
+@keyframes fp-message {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes fp-dot {
+  0%,
+  65%,
+  100% {
+    opacity: 0.48;
+    transform: none;
+  }
+  35% {
+    opacity: 1;
+    transform: translateY(-3px);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fp-current,
+  .fp-current .fp-mine,
+  .fp-thread .fp-feedback,
+  .fp-thread .fp-hint {
+    animation: fp-message 0.32s cubic-bezier(0.2, 0.78, 0.22, 1);
+    transform-origin: bottom left;
+  }
+  .fp-current .fp-mine {
+    transform-origin: bottom right;
+  }
+  .fp-typing i {
+    animation: fp-dot 0.9s infinite;
+  }
+  .fp-typing i:nth-child(2) {
+    animation-delay: 0.12s;
+  }
+  .fp-typing i:nth-child(3) {
+    animation-delay: 0.24s;
+  }
+}
+@media (max-width: 360px) {
+  .fp-conversation {
+    padding-inline: 12px;
+  }
+  .fp .fp-current .fp-question {
+    padding: 12px;
+    width: 100%;
+  }
+  .fp .fp-current .fp-tools button {
+    padding-inline: 8px;
+  }
+  .fp-choices > div {
+    gap: 8px;
+  }
+  .fp-choices,
+  .fp.fp-conversation .fp-ready {
+    font-size: 12px;
+  }
+}
+/* Keep all controls reachable even in landscape or with the keyboard open. */
+.fp-conversation[data-short] {
+  padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px);
+  overflow-y: auto;
+}
+.fp-conversation[data-short] .fp-chat {
+  min-height: 300px;
+}
+.fp-conversation[data-short] .fp-thread {
+  min-height: 140px;
+  padding-block: 5px;
+  gap: 8px;
+}
+.fp-conversation[data-short] .fp-hint {
+  padding: 4px 12px;
+}
+.fp-conversation[data-short] .fp-hint p {
+  margin: 0;
+}
+.fp-conversation[data-short] .fp-privacy {
+  margin-block: 2px;
+}
+.fp-conversation[data-short] .fp-ready {
+  min-height: 34px;
+}
+.fp-conversation[data-short] .fp-input textarea {
+  max-height: 48px;
+}
+.fp-conversation[data-short] .fp-top,
+.fp-conversation[data-short] .fp-rail {
+  margin-block: 0;
+}
+.fp-conversation[data-short] .fp-current h2 {
+  font-size: 22px;
+}
+.fp-conversation[data-short] .fp-current .fp-question {
+  padding-block: 10px;
+}

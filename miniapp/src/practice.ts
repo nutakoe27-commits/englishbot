@@ -24,6 +24,7 @@ export type Practice = {
 };
 export type Turn = {
   slot: number;
+  scene: string;
   en: string;
   ru: string;
   answer: string;
